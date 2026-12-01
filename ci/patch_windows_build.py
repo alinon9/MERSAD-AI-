@@ -635,9 +635,13 @@ def patch_selftest_local_get_retry():
                 except ValueError:
                     is_loopback = hostname in {"localhost", "localhost.localdomain"} or hostname.endswith(".localhost")
             except Exception:
-                is_loopback = False
+                            is_loopback = False
             # Never retry writes or network traffic outside this process's local test server.
-            if data is not None or not is_loopback:
+            # NB: urlopen is usually called with a Request object whose body lives in
+            # Request.data, not in the data argument, so check both: retrying a POST
+            # both wastes time and risks double-sending the message.
+            has_body = data is not None or getattr(url, "data", None) is not None
+            if has_body or not is_loopback:
                 return _MERSAD_ORIGINAL_URLOPEN(url, data, timeout, *args, **kwargs)
 
             delays = (0.05, 0.10, 0.20, 0.35, 0.50)
