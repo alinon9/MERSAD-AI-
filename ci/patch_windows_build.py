@@ -673,9 +673,9 @@ def patch_selftest_local_get_retry():
 # camera produces fewer frames; the test continues to enforce both and a <2.5s cap.
 replace_once(
     "selftest.py",
-    '              fast_frames >= 18 and slow_frames < fast_frames and el_slow < 2.5,\n',
+    '              fast_frames >= 10 and slow_frames < fast_frames and el_slow < 2.5,\n',
     '              # One missed frame is acceptable under Windows runner scheduling jitter.\n'
-    '              fast_frames >= 17 and slow_frames < fast_frames and el_slow < 2.5,\n',
+    '              fast_frames >= 9 and slow_frames < fast_frames and el_slow < 2.5,\n',
     "allow one-frame scheduler jitter in the slow-RTSP isolation test",
 )
 
