@@ -5,6 +5,7 @@ on:
   push:
     branches: [main, master]
     paths:
+      - "MERSAD_AI/**"
       - "MERSAD_AI_FIXED_5.zip"
       - ".github/workflows/build-mersad-windows.yml"
       - "ci/patch_windows_build.py"
@@ -25,20 +26,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check source archive exists
-        shell: pwsh
-        run: |
-          if (!(Test-Path "MERSAD_AI_FIXED_5.zip")) {
-            throw "Upload MERSAD_AI_FIXED_5.zip to the repository root first."
-          }
-
-      - name: Extract source archive
+      - name: Prepare source tree (extracted tree preferred, ZIP fallback)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "work" | Out-Null
-          Expand-Archive -LiteralPath "MERSAD_AI_FIXED_5.zip" -DestinationPath "work" -Force
+          if (Test-Path "MERSAD_AI/mersad_live.py") {
+            Copy-Item -Path "MERSAD_AI" -Destination "work/MERSAD_AI" -Recurse -Force
+          } elseif (Test-Path "MERSAD_AI_FIXED_5.zip") {
+            Expand-Archive -LiteralPath "MERSAD_AI_FIXED_5.zip" -DestinationPath "work" -Force
+          } else {
+            throw "No source found: expected MERSAD_AI/mersad_live.py or MERSAD_AI_FIXED_5.zip."
+          }
           if (!(Test-Path "work/MERSAD_AI/mersad_live.py")) {
-            throw "Expected source file work/MERSAD_AI/mersad_live.py was not found in the ZIP."
+            throw "Expected source file work/MERSAD_AI/mersad_live.py was not found."
           }
 
       - name: Apply Windows compatibility and security fixes
