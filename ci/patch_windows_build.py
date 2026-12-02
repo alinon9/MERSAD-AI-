@@ -153,8 +153,8 @@ def _release_listener_lock(fd):
 
 replace_once(
     "registry.py",
-    "import contextlib, csv, hashlib, hmac, io, os, re, secrets, shutil, sqlite3, stat, threading, time\n",
-    "import contextlib, csv, hashlib, hmac, io, os, re, secrets, shutil, sqlite3, stat, subprocess, threading, time\n",
+    "import contextlib, csv, hashlib, hmac, io, logging, os, re, secrets, shutil, sqlite3, stat, threading, time\n",
+    "import contextlib, csv, hashlib, hmac, io, logging, os, re, secrets, shutil, sqlite3, stat, subprocess, threading, time\n",
     "Windows ACL subprocess support",
 )
 
