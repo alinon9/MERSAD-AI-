@@ -38,5 +38,21 @@
   "port": 43541,
   "url": "http://rasd:TESTTOKENabcdefgh1234@127.0.0.1:43541/video",
   "ts": 1796231519
+ },
+ {
+  "cam": "RASD-PHONE-6",
+  "name": "اختبار",
+  "ip": "127.0.0.1",
+  "port": 43697,
+  "url": "http://rasd:TESTTOKENabcdefgh1234@127.0.0.1:43697/video",
+  "ts": 1796233296
+ },
+ {
+  "cam": "RASD-PHONE-7",
+  "name": "اختبار",
+  "ip": "127.0.0.1",
+  "port": 46351,
+  "url": "http://rasd:TESTTOKENabcdefgh1234@127.0.0.1:46351/video",
+  "ts": 1796233325
  }
 ]

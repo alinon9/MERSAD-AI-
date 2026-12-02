@@ -168,8 +168,9 @@ class MainActivity : AppCompatActivity() {
         val lay = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(16), dp(20), dp(8)); setBackgroundColor(PAN); layoutDirection = View.LAYOUT_DIRECTION_RTL }
         lay.addView(labeled("الدقة", spinner(Prefs.RES.map { it.first }, prefs.resIndex) { prefs.resIndex = it; restartIfRunning() }))
         lay.addView(labeled("الإطارات في الثانية", spinner(Prefs.FPS.map { "$it" }, prefs.fpsIndex) { prefs.fpsIndex = it; restartIfRunning() }))
+        lay.addView(labeled("جودة الصورة", spinner(Prefs.QUAL.map { it.first }, prefs.qIndex) { prefs.qIndex = it; restartIfRunning() }))
         lay.addView(labeled("الكاميرا", spinner(listOf("الخلفية", "الأمامية"), if (prefs.front) 1 else 0) { prefs.front = it == 1; restartIfRunning() }))
-        lay.addView(tv("الأنسب لمرصاد: 1280×720 مع 15 إطار. الدقة الأعلى تبطّئ البث على الجوالات الضعيفة. ثبّت الجوال وأبقِه على الشاحن.", 12f, MU).apply { setPadding(0, dp(10), 0, 0) })
+        lay.addView(tv("الأفضل جودة: 1920×1080 أو أعلى مع جودة 90+ (يحتاج واي فاي 5GHz قوي). إذا تقطّع البث نزّل الدقة أو الإطارات. إذا الجوال لا يدعم الدقة المختارة يستخدم أقرب دقة متاحة. ثبّت الجوال وأبقِه على الشاحن.", 12f, MU).apply { setPadding(0, dp(10), 0, 0) })
         AlertDialog.Builder(this).setTitle("إعدادات البث").setView(lay).setPositiveButton("تم", null).show()
     }
 

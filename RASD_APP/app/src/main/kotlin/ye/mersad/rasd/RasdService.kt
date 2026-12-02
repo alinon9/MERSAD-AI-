@@ -16,6 +16,9 @@ import android.os.PowerManager
 import android.util.Size
 import android.view.OrientationEventListener
 import android.view.Surface
+import android.hardware.camera2.CaptureRequest
+import androidx.camera.camera2.interop.Camera2Interop
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -114,7 +117,17 @@ class RasdService : LifecycleService() {
             try {
                 val p = fut.get(); provider = p
                 val (w, h) = prefs.size
-                val an = ImageAnalysis.Builder()
+                val ab = ImageAnalysis.Builder()
+                @OptIn(ExperimentalCamera2Interop::class)
+                Camera2Interop.Extender(ab).apply {
+                    // video-style continuous autofocus, high quality sharpening/denoise, electronic stabilization (ignored if the phone lacks them)
+                    setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+                    setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_HIGH_QUALITY)
+                    setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)
+                    setCaptureRequestOption(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)
+                    setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                }
+                val an = ab
                     .setResolutionSelector(ResolutionSelector.Builder()
                         .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
                         .setResolutionStrategy(ResolutionStrategy(Size(w, h), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build())
@@ -144,7 +157,7 @@ class RasdService : LifecycleService() {
             var nv = Yuv.toNv21(img)
             val rot = img.imageInfo.rotationDegrees
             if (rot != 0) { nv = ye.mersad.rasd.core.Nv21.rotate(nv, w, h, rot); if (rot == 90 || rot == 270) { val t = w; w = h; h = t } }
-            val bos = ByteArrayOutputStream(96 * 1024)
+            val bos = ByteArrayOutputStream(256 * 1024)
             YuvImage(nv, ImageFormat.NV21, w, h, null).compressToJpeg(Rect(0, 0, w, h), prefs.quality, bos)
             hub.publish(bos.toByteArray(), w, h)
         } catch (e: Exception) { lastError = e.message } finally { img.close() }
