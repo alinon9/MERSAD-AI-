@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+venv/
+dist/
+build/
+models/
+evidence/
+evidence_archive/
+*.db
+*.log
