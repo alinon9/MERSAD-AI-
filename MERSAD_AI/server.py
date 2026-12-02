@@ -36,7 +36,8 @@ class Bus:
         s = json.dumps(ev, ensure_ascii=False)
         for q in list(self.subs):
             try: q.put_nowait(s)
-            except Exception: pass
+            except Exception as _e:
+                log.debug("publish: suppressed Exception: %s", _e)
 
 
 bus = Bus()
@@ -64,8 +65,8 @@ class H(BaseHTTPRequestHandler):
             c.load(raw_c)
             if "mersad_k" in c:
                 return c["mersad_k"].value
-        except Exception:
-            pass
+        except Exception as _e:
+            log.debug("_cookie_token: suppressed Exception: %s", _e)
         return ""
 
     def _auth(self):
@@ -161,8 +162,8 @@ class H(BaseHTTPRequestHandler):
                 self.send_error(404)
         except FileNotFoundError:
             self.send_error(404)
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-            pass
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError) as _e:
+            log.debug("do_GET: suppressed (BrokenPipeError, ConnectionResetError, ConnectionAbortedError): %s", _e)
         except Exception as e:
             log.error("GET %s failed: %s", p, e)
             self._json({"ok": False, "error": "حدث خطأ داخلي في الخادم"}, code=500)

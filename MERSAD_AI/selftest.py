@@ -2,7 +2,9 @@
 Runs without real camera, GPU, or internet, and passes both WITH and WITHOUT scikit-learn (including child subprocesses).
 Separates PASS, SKIP, and FAIL explicitly.
    python selftest.py"""
-import hashlib, json, os, shutil, socket, sqlite3, subprocess, sys, tempfile, threading, time, types, urllib.error, urllib.request
+import hashlib, json, logging, os, shutil, socket, sqlite3, subprocess, sys, tempfile, threading, time, types, urllib.error, urllib.request
+
+log = logging.getLogger("mersad.selftest")
 from email import message_from_bytes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import numpy as np
@@ -179,8 +181,8 @@ class TGH(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(out)))
             self.end_headers()
             self.wfile.write(out)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
+        except (BrokenPipeError, ConnectionResetError) as _e:
+            log.debug("do_POST: suppressed (BrokenPipeError, ConnectionResetError): %s", _e)
 
 ThreadingHTTPServer.daemon_threads = True
 ThreadingHTTPServer.allow_reuse_address = True
@@ -2258,7 +2260,8 @@ def run_p1_tests():
           cap1 is not None and bool(cap1.isOpened()), None)
     if cap1 is not None:
         try: cap1.release()
-        except Exception: pass
+        except Exception as _e:
+            log.debug("run_p1_tests: suppressed Exception: %s", _e)
     opened = m._open_cameras_parallel(["p1_cam_a", "p1_cam_b"])
     check("P1-4", "parallel camera opening returns one aligned result per source",
           len(opened) == 2 and all(o[1] for o in opened) and all(o[0] is not None for o in opened),
@@ -2266,7 +2269,8 @@ def run_p1_tests():
     for o in opened:
         if o[0] is not None:
             try: o[0].release()
-            except Exception: pass
+            except Exception as _e:
+                log.debug("run_p1_tests: suppressed Exception: %s", _e)
     # Auth rate limiting on a dedicated ephemeral server (independent of the driver server).
     rate_srv = None
     old_tok = srv_mod.bus.token

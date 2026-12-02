@@ -15,7 +15,9 @@
    trained model is saved to disk and reloaded at startup; cold start retrains after 50 sightings even
    with no model; train() is serialized by a lock.
 Results are investigative leads requiring human review; they are NOT legal proof."""
-import math, random, time
+import logging, math, random, time
+
+log = logging.getLogger("mersad.insights")
 import pickle, threading
 import numpy as np
 import os as _os
@@ -105,7 +107,8 @@ def init(db, lock, topology=None, model_path=None):
             "CREATE TABLE IF NOT EXISTS camera_links(from_cam TEXT, to_cam TEXT, min_sec REAL DEFAULT 90, expected_sec REAL DEFAULT 300, source TEXT DEFAULT 'user_calibrated', PRIMARY KEY(from_cam, to_cam))"
         ):
             try: db.execute(ddl)
-            except Exception: pass
+            except Exception as _e:
+                log.debug("init: suppressed Exception: %s", _e)
         db.commit()
     configure_topology(topology)
     _load_model()
@@ -164,15 +167,15 @@ def _save_model():
             pickle.dump(payload, f, protocol=4)
         try:
             _os.chmod(tmp, 0o600)
-        except OSError:
-            pass
+        except OSError as _e:
+            log.debug("_save_model: suppressed OSError: %s", _e)
         _os.replace(tmp, path)
         return True
     except Exception:
         try:
             _os.remove(tmp)
-        except Exception:
-            pass
+        except Exception as _e:
+            log.debug("_save_model: suppressed Exception: %s", _e)
         return False
 
 
@@ -200,8 +203,8 @@ def _save_cam_codes(codes):
             )
             if not D["db"].in_transaction:
                 D["db"].commit()
-    except Exception:
-        pass
+    except Exception as _e:
+        log.debug("_save_cam_codes: suppressed Exception: %s", _e)
 
 
 def _rejected_sighting_keys():
@@ -243,8 +246,8 @@ def configure_topology(topology=None):
                             "source": src_s,
                             "calibrated": is_cal
                         }
-            except Exception:
-                pass
+            except Exception as _e:
+                log.debug("configure_topology: suppressed Exception: %s", _e)
     if isinstance(topology, dict):
         for k, v in topology.items():
             if isinstance(k, tuple) and len(k) == 2:
@@ -955,8 +958,8 @@ def summary():
                     key = {"confirm": "confirmed", "dismiss": "dismissed"}.get(act)
                     if key:
                         feedback[key] = int(n)
-        except Exception:
-            pass
+        except Exception as _e:
+            log.debug("summary: suppressed Exception: %s", _e)
     return {
         "model": {
             "ready": bool(M["model"]),

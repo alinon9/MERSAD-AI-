@@ -2,7 +2,9 @@
 bounded retries, atomic .part files, SHA-256 verification (for OpenCV Zoo ONNX models),
 and structural PyTorch ZIP/checkpoint & EasyOCR weight verification so the program and built .exe work fully OFFLINE.
 Never overwrites or deletes an existing valid model file if a download fails partway."""
-import hashlib, os, shutil, socket, sys, time, urllib.error, urllib.request, uuid, zipfile
+import hashlib, logging, os, shutil, socket, sys, time, urllib.error, urllib.request, uuid, zipfile
+
+log = logging.getLogger("mersad.prefetch")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 if BASE_DIR not in sys.path:
@@ -95,8 +97,8 @@ def prefetch_all_models(models_dir="models", timeout=30.0, retries=3):
         from ultralytics import YOLO
         _ = YOLO(yolo_target)
         print("  [OK] yolov8n.pt loaded and verified by Ultralytics YOLO.")
-    except ImportError:
-        pass
+    except ImportError as _e:
+        log.debug("prefetch_all_models: suppressed ImportError: %s", _e)
 
     print("\nAll models are verified and ready in the 'models' folder for offline operation.")
     return True

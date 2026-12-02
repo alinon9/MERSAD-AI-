@@ -15,7 +15,9 @@ Usage:
   python check_install.py --write-ready  # Write venv/.ready stamp ONLY if all libraries and models pass verification
   python check_install.py --json         # Output structured JSON diagnostic report
 """
-import argparse, hashlib, importlib.metadata, json, os, re, socket, struct, subprocess, sys, tempfile, threading, time
+import argparse, hashlib, importlib.metadata, json, logging, os, re, socket, struct, subprocess, sys, tempfile, threading, time
+
+log = logging.getLogger("mersad.check_install")
 
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 if ROOT_DIR not in sys.path:
@@ -344,7 +346,8 @@ def write_ready_stamp(ready_path=None, root_dir=ROOT_DIR, require_models=True, r
     # Remove any previous stamp first so a failure below never leaves a stale stamp
     if os.path.lexists(ready_path):
         try: os.remove(ready_path)
-        except OSError: pass
+        except OSError as _e:
+            log.debug("write_ready_stamp: suppressed OSError: %s", _e)
 
     cur = compute_env_manifest(root_dir)
     if cur["arch_bits"] != 64:
@@ -384,7 +387,8 @@ def write_ready_stamp(ready_path=None, root_dir=ROOT_DIR, require_models=True, r
     except OSError as e:
         if os.path.exists(tmp_p):
             try: os.remove(tmp_p)
-            except OSError: pass
+            except OSError as _e:
+                log.debug("write_ready_stamp: suppressed OSError: %s", _e)
         return False, f"write_error:{e}"
 
 

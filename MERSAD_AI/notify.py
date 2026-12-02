@@ -120,7 +120,8 @@ def send_alert(text, photo=None, chat_env="TELEGRAM_CHAT_ID", buttons=None, sync
             LAST_SEND_OUTCOMES["__last__"] = outcome
         if on_done:
             try: on_done(False, "not_configured")
-            except Exception: pass
+            except Exception as _e:
+                log.debug("send_alert: suppressed Exception: %s", _e)
         return False
 
     with _SENT_LOCK:
@@ -130,7 +131,8 @@ def send_alert(text, photo=None, chat_env="TELEGRAM_CHAT_ID", buttons=None, sync
             LAST_SEND_OUTCOMES["__last__"] = outcome
             if on_done:
                 try: on_done(True, "")
-                except Exception: pass
+                except Exception as _e:
+                    log.debug("send_alert: suppressed Exception: %s", _e)
             return True
 
     def _send_now():
@@ -158,7 +160,8 @@ def send_alert(text, photo=None, chat_env="TELEGRAM_CHAT_ID", buttons=None, sync
                 LAST_SEND_OUTCOMES["__last__"] = outcome
             if on_done:
                 try: on_done(True, "")
-                except Exception: pass
+                except Exception as _e:
+                    log.debug("_send_now: suppressed Exception: %s", _e)
             return True
         except Exception as e:
             msg = _redact(e)
@@ -171,7 +174,8 @@ def send_alert(text, photo=None, chat_env="TELEGRAM_CHAT_ID", buttons=None, sync
             print("Telegram failed:", msg)
             if on_done:
                 try: on_done(False, msg)
-                except Exception: pass
+                except Exception as _e:
+                    log.debug("_send_now: suppressed Exception: %s", _e)
             return False
 
     if sync:
@@ -197,7 +201,8 @@ def _acquire_listener_lock():
         return fd
     except (OSError, IOError):
         try: fd.close()
-        except Exception: pass
+        except Exception as _e:
+            log.debug("_acquire_listener_lock: suppressed Exception: %s", _e)
         return None
 
 
@@ -211,10 +216,11 @@ def _release_listener_lock(fd):
         elif msvcrt is not None:
             fd.seek(0)
             msvcrt.locking(fd.fileno(), msvcrt.LK_UNLCK, 1)
-    except Exception:
-        pass
+    except Exception as _e:
+        log.debug("_release_listener_lock: suppressed Exception: %s", _e)
     try: fd.close()
-    except Exception: pass
+    except Exception as _e:
+        log.debug("_release_listener_lock: suppressed Exception: %s", _e)
     if _LISTENER_LOCK_FD is fd:
         _LISTENER_LOCK_FD = None
 
@@ -254,7 +260,8 @@ def start_listener(on_press, stop_event=None):
                         uid = str((cb.get("from") or {}).get("id", ""))
                         if str(msg.get("chat", {}).get("id")) != str(chat) or (allowed_users and uid not in allowed_users):
                             try: _call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "غير مصرّح لك بالقرار"}, timeout=5, retries=0)
-                            except Exception: pass
+                            except Exception as _e:
+                                log.debug("loop: suppressed Exception: %s", _e)
                             continue
                         reply = on_press(cb.get("data", ""), "tg:" + uid)
                         try:

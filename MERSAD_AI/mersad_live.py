@@ -524,7 +524,8 @@ def _recover_interrupted_archives():
             R.run_atomic_tx(db, DBL, _complete_rec, db_path=DB_PATH)
             if orig_exists:
                 try: os.remove(orig_rel)
-                except OSError: pass
+                except OSError as _e:
+                    logger.debug("_recover_interrupted_archives: suppressed OSError: %s", _e)
 
 
 _sync_alerts_from_db(reset_stuck_in_flight=True)
@@ -541,8 +542,8 @@ def archive_old_evidence(retention_days=None, who="system", _allow_test_override
     if os.path.exists("mersad_config.json"):
         try:
             cfg_days = float(json.load(open("mersad_config.json", encoding="utf-8")).get("evidence_retention_days", 30))
-        except Exception:
-            pass
+        except Exception as _e:
+            logger.debug("archive_old_evidence: suppressed Exception: %s", _e)
     raw_days = float(retention_days if retention_days is not None else cfg_days)
     if raw_days <= 0:
         return {"archived": 0, "files": [], "skipped_active": 0}
@@ -623,7 +624,8 @@ def archive_old_evidence(retention_days=None, who="system", _allow_test_override
                 copied_hash = hashlib.sha256(af.read()).hexdigest()
             if copied_hash != exp_hash:
                 try: os.remove(tmp_dst)
-                except OSError: pass
+                except OSError as _e:
+                    logger.debug("archive_old_evidence: suppressed OSError: %s", _e)
                 R.run_atomic_tx(
                     db, DBL,
                     lambda c: c.execute("UPDATE evidence_archive_ops SET status='failed_copy_hash' WHERE orig_rel=?", (rel_path,)),
@@ -644,7 +646,8 @@ def archive_old_evidence(retention_days=None, who="system", _allow_test_override
 
             if not R.run_atomic_tx(db, DBL, _log_op, db_path=DB_PATH):
                 try: os.remove(real_dst)
-                except OSError: pass
+                except OSError as _e:
+                    logger.debug("archive_old_evidence: suppressed OSError: %s", _e)
                 skipped_active += 1
                 continue
 
@@ -660,7 +663,8 @@ def archive_old_evidence(retention_days=None, who="system", _allow_test_override
         except OSError:
             if os.path.exists(tmp_dst):
                 try: os.remove(tmp_dst)
-                except OSError: pass
+                except OSError as _e:
+                    logger.debug("archive_old_evidence: suppressed OSError: %s", _e)
     return {"archived": len(archived_files), "files": archived_files, "skipped_active": skipped_active, "retention_days": eff_days}
 
 
@@ -705,8 +709,8 @@ def purge_archived_evidence(archive_retention_days=90, who="system", _allow_test
             log("evidence purged", f"{orig_rel} archive={arch_rel} sha256={actual_h} by={who}")
             purged.append(orig_rel)
             already_purged.add(orig_rel)
-        except OSError:
-            pass
+        except OSError as _e:
+            logger.debug("purge_archived_evidence: suppressed OSError: %s", _e)
     return {"purged": len(purged), "files": purged}
 
 
@@ -829,8 +833,8 @@ def _make_ops_notify_callback(aid):
                     _log_in_tx(conn, "ops notify retry scheduled",
                                f"id={aid} attempt={attempts} retry_in={int(nxt - time.time())}s")
             R.run_atomic_tx(db, DBL, _tx, db_path=DB_PATH)
-        except Exception:
-            pass
+        except Exception as _e:
+            logger.debug("_on_ops_notify: suppressed Exception: %s", _e)
     return _on_ops_notify
 
 
@@ -983,13 +987,15 @@ def raise_alert(msg, subject, cam, frame, ref=None, extra="", detail="", unmatch
     except Exception:
         if os.path.exists(tmp_path):
             try: os.remove(tmp_path)
-            except OSError: pass
+            except OSError as _e:
+                logger.debug("raise_alert: suppressed OSError: %s", _e)
         raise
 
     if is_dup:
         if os.path.exists(tmp_path):
             try: os.remove(tmp_path)
-            except OSError: pass
+            except OSError as _e:
+                logger.debug("raise_alert: suppressed OSError: %s", _e)
         _sync_alerts_from_db()
         bus.publish({"type": "alert_updated", "id": aid, "repeat_count": rep_cnt, "ts": ts})
         return aid
@@ -1093,8 +1099,8 @@ def _attempt_dispatch(aid, trigger="auto", is_manual=False, owner_id=None):
                     ),
                     db_path=DB_PATH
                 )
-            except Exception:
-                pass
+            except Exception as _e:
+                logger.debug("_lease_heartbeat: suppressed Exception: %s", _e)
     hb_thread = threading.Thread(target=_lease_heartbeat, daemon=True)
     hb_thread.start()
 
@@ -1699,8 +1705,8 @@ def verify_yolo_pt_file(path, expected_sha256=None, min_bytes=6_000_000):
     if not expected_sha256 and os.path.isfile(sidecar):
         try:
             expected_sha256 = open(sidecar, "r", encoding="utf-8").read().strip().split()[0]
-        except Exception:
-            pass
+        except Exception as _e:
+            logger.debug("verify_yolo_pt_file: suppressed Exception: %s", _e)
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(65536), b""):
@@ -1833,7 +1839,8 @@ def safe_download_model(filename, url, target_dir="models", min_bytes=50_000, ex
             last_err = e
             if os.path.exists(tmp_path):
                 try: os.remove(tmp_path)
-                except OSError: pass
+                except OSError as _e:
+                    logger.debug("safe_download_model: suppressed OSError: %s", _e)
             if attempt < retries:
                 time.sleep(min(2.0, 0.25 * attempt))
             else:
@@ -1881,8 +1888,8 @@ def _resolve_vclass(cls_id, model):
             raw_name = str(names[int(cls_id)]).strip().lower()
             if raw_name in VCLS_NAMES:
                 return VCLS_NAMES[raw_name]
-        except (IndexError, KeyError, ValueError, TypeError):
-            pass
+        except (IndexError, KeyError, ValueError, TypeError) as _e:
+            logger.debug("_resolve_vclass: suppressed (IndexError, KeyError, ValueError, TypeError): %s", _e)
     return VCLS.get(int(cls_id))
 
 
@@ -2596,8 +2603,8 @@ def resolve_persistent_dashboard_token(appdir=None):
                     try:
                         if (stat.S_IMODE(os.stat(path).st_mode) & 0o077) != 0:
                             os.chmod(path, 0o600)
-                    except OSError:
-                        pass
+                    except OSError as _e:
+                        logger.debug("resolve_persistent_dashboard_token: suppressed OSError: %s", _e)
                 return tok
         except OSError as e:
             logger.error("Cannot read dashboard token file %s: %s", path, e)
@@ -2623,8 +2630,8 @@ def _load_secrets_file():
             st_mode = stat.S_IMODE(os.stat(_SECRETS_FILE).st_mode)
             if (st_mode & 0o077) != 0:
                 os.chmod(_SECRETS_FILE, 0o600)
-        except OSError:
-            pass
+        except OSError as _e:
+            logger.debug("_load_secrets_file: suppressed OSError: %s", _e)
     try:
         with open(_SECRETS_FILE, encoding="utf-8") as sf:
             data = json.load(sf)
@@ -2671,7 +2678,8 @@ def save_cfg(cfg):
     finally:
         if os.path.exists(tmp_cfg):
             try: os.remove(tmp_cfg)
-            except OSError: pass
+            except OSError as _e:
+                logger.debug("save_cfg: suppressed OSError: %s", _e)
 
 
 def load_cfg():
@@ -2772,8 +2780,8 @@ def _open_camera(src, timeout_ms=RTSP_TIMEOUT_MS):
                 continue
             try:
                 cap.set(prop, int(timeout_ms))
-            except Exception:
-                pass
+            except Exception as _e:
+                logger.debug("_open_camera: suppressed Exception: %s", _e)
     return cap
 
 
@@ -2791,8 +2799,8 @@ def _open_cameras_parallel(sources, timeout_sec=20.0):
         if not is_open and cap_obj is not None:
             try:
                 cap_obj.release()
-            except Exception:
-                pass
+            except Exception as _e:
+                logger.debug("_open_one: suppressed Exception: %s", _e)
             cap_obj = None
         results[idx] = (cap_obj, is_open, is_eof)
 
@@ -2849,8 +2857,8 @@ def _camera_reader_worker(st, stop_ev):
                 try:
                     if new_cap is not None:
                         new_cap.release()
-                except Exception:
-                    pass
+                except Exception as _e:
+                    logger.debug("_camera_reader_worker: suppressed Exception: %s", _e)
                 with st["lock"]:
                     if is_eof:
                         st["eof"] = True
@@ -2885,8 +2893,8 @@ def _camera_reader_worker(st, stop_ev):
             is_eof = bool(getattr(cap_obj, "eof", False))
             try:
                 cap_obj.release()
-            except Exception:
-                pass
+            except Exception as _e:
+                logger.debug("_camera_reader_worker: suppressed Exception: %s", _e)
             now_fail = time.time()
             with st["lock"]:
                 st["cap"] = None
@@ -3297,8 +3305,8 @@ def main():
         for rt in reader_threads:
             try:
                 rt.join(timeout=1.0)
-            except Exception:
-                pass
+            except Exception as _e:
+                logger.debug("main: suppressed Exception: %s", _e)
         for cam_name, st in cam_states.items():
             with st["lock"]:
                 cap_to_rel = st["cap"]
@@ -3306,15 +3314,17 @@ def main():
             try:
                 if cap_to_rel is not None:
                     cap_to_rel.release()
-            except Exception:
-                pass
+            except Exception as _e:
+                logger.debug("main: suppressed Exception: %s", _e)
             if st.get("logged_session_start"):
                 log("session end", cam_name)
         if gui_enabled:
             try: cv2.destroyAllWindows()
-            except Exception: pass
+            except Exception as _e:
+                logger.debug("main: suppressed Exception: %s", _e)
         try: srv.shutdown()
-        except Exception: pass
+        except Exception as _e:
+            logger.debug("main: suppressed Exception: %s", _e)
 
 
 if __name__ == "__main__":

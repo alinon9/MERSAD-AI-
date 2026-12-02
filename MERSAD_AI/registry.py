@@ -13,7 +13,9 @@ P1 (exhibition fix round):
 - v8: feedback table (operator confirm/dismiss of alerts), alerts.verified + alerts.sighting_id,
   and camera_codes (persisted camera->code map for stable learning features).
 - Yemeni plate format validation (validate_plate_format) against the 22 governorates."""
-import contextlib, csv, hashlib, hmac, io, os, re, secrets, shutil, sqlite3, stat, threading, time
+import contextlib, csv, hashlib, hmac, io, logging, os, re, secrets, shutil, sqlite3, stat, threading, time
+
+log = logging.getLogger("mersad.registry")
 
 try:
     import fcntl
@@ -60,8 +62,8 @@ def atomic_write_secret_bytes(target_path, data_bytes):
         fd = os.open(tmp_path, flags, 0o600)
         try:
             os.chmod(tmp_path, 0o600)
-        except OSError:
-            pass
+        except OSError as _e:
+            log.debug("atomic_write_secret_bytes: suppressed OSError: %s", _e)
         total_written = 0
         mv = memoryview(data_bytes)
         while total_written < len(data_bytes):
@@ -86,10 +88,12 @@ def atomic_write_secret_bytes(target_path, data_bytes):
     finally:
         if fd is not None:
             try: os.close(fd)
-            except OSError: pass
+            except OSError as _e:
+                log.debug("atomic_write_secret_bytes: suppressed OSError: %s", _e)
         if os.path.lexists(tmp_path):
             try: os.remove(tmp_path)
-            except OSError: pass
+            except OSError as _e:
+                log.debug("atomic_write_secret_bytes: suppressed OSError: %s", _e)
 
 
 def _get_hmac_key():
@@ -119,8 +123,8 @@ def _get_hmac_key():
                 st_mode = stat.S_IMODE(os.stat(key_path).st_mode)
                 if (st_mode & 0o077) != 0:
                     os.chmod(key_path, 0o600)
-            except OSError:
-                pass
+            except OSError as _e:
+                log.debug("_get_hmac_key: suppressed OSError: %s", _e)
         _HMAC_KEY_CACHE[key_path] = k
         return k
 
@@ -172,10 +176,11 @@ def interprocess_db_lock(db_path=None):
                 elif msvcrt is not None:
                     fd.seek(0)
                     msvcrt.locking(fd.fileno(), msvcrt.LK_UNLCK, 1)
-            except Exception:
-                pass
+            except Exception as _e:
+                log.debug("interprocess_db_lock: suppressed Exception: %s", _e)
             try: fd.close()
-            except Exception: pass
+            except Exception as _e:
+                log.debug("interprocess_db_lock: suppressed Exception: %s", _e)
         if t_lock is not None:
             t_lock.release()
         _IPC_RLOCK.release()
@@ -199,7 +204,8 @@ def run_atomic_tx(db, lock, fn, db_path=None, retries=20):
                 except Exception:
                     if started_tx and db.in_transaction:
                         try: db.rollback()
-                        except Exception: pass
+                        except Exception as _e:
+                            log.debug("run_atomic_tx: suppressed Exception: %s", _e)
                     raise
         except sqlite3.OperationalError as oe:
             last_err = oe
@@ -379,13 +385,16 @@ def migrate_legacy_faces(db):
     cols_f = {r[1] for r in db.execute("PRAGMA table_info(faces)").fetchall()}
     if "quarantined" not in cols_f:
         try: db.execute("ALTER TABLE faces ADD COLUMN quarantined INTEGER DEFAULT 0")
-        except sqlite3.OperationalError: pass
+        except sqlite3.OperationalError as _e:
+            log.debug("migrate_legacy_faces: suppressed sqlite3.OperationalError: %s", _e)
     if "quarantine_reason" not in cols_f:
         try: db.execute("ALTER TABLE faces ADD COLUMN quarantine_reason TEXT DEFAULT ''")
-        except sqlite3.OperationalError: pass
+        except sqlite3.OperationalError as _e:
+            log.debug("migrate_legacy_faces: suppressed sqlite3.OperationalError: %s", _e)
     if "person_id" not in cols_f:
         try: db.execute("ALTER TABLE faces ADD COLUMN person_id INTEGER DEFAULT 0")
-        except sqlite3.OperationalError: pass
+        except sqlite3.OperationalError as _e:
+            log.debug("migrate_legacy_faces: suppressed sqlite3.OperationalError: %s", _e)
 
     unassigned = db.execute(
         "SELECT rowid, COALESCE(name,''), COALESCE(person_id,0) FROM faces "
@@ -454,7 +463,8 @@ def migrate_db(db, lock, db_path=None):
             bak = f"{db_path}.bak.v{cur_ver}"
             if not os.path.exists(bak):
                 try: shutil.copy2(db_path, bak)
-                except OSError: pass
+                except OSError as _e:
+                    log.debug("migrate_db: suppressed OSError: %s", _e)
 
         if cur_ver < 1:
             db.executescript("""
@@ -481,11 +491,13 @@ def migrate_db(db, lock, db_path=None):
             ):
                 if col not in cols_s:
                     try: db.execute(ddl)
-                    except sqlite3.OperationalError: pass
+                    except sqlite3.OperationalError as _e:
+                        log.debug("migrate_db: suppressed sqlite3.OperationalError: %s", _e)
             cols_f = {r[1] for r in db.execute("PRAGMA table_info(faces)").fetchall()}
             if "watch" not in cols_f:
                 try: db.execute("ALTER TABLE faces ADD COLUMN watch INTEGER DEFAULT 0")
-                except sqlite3.OperationalError: pass
+                except sqlite3.OperationalError as _e:
+                    log.debug("migrate_db: suppressed sqlite3.OperationalError: %s", _e)
             db.execute("UPDATE sightings SET src='live' WHERE src IS NULL OR src=''")
             db.execute("INSERT INTO schema_migrations VALUES(2, ?, 'Upgrade sightings & faces columns')", (time.time(),))
 
@@ -539,7 +551,8 @@ def migrate_db(db, lock, db_path=None):
             ):
                 if col not in cols_v:
                     try: db.execute(ddl)
-                    except sqlite3.OperationalError: pass
+                    except sqlite3.OperationalError as _e:
+                        log.debug("migrate_db: suppressed sqlite3.OperationalError: %s", _e)
             db.execute("CREATE INDEX IF NOT EXISTS idx_vehicles_digits ON vehicles(plate_digits)")
 
             cols_a = {r[1] for r in db.execute("PRAGMA table_info(alerts)").fetchall()}
@@ -551,11 +564,13 @@ def migrate_db(db, lock, db_path=None):
             ):
                 if col not in cols_a:
                     try: db.execute(ddl)
-                    except sqlite3.OperationalError: pass
+                    except sqlite3.OperationalError as _e:
+                        log.debug("migrate_db: suppressed sqlite3.OperationalError: %s", _e)
             cols_s = {r[1] for r in db.execute("PRAGMA table_info(sightings)").fetchall()}
             if "session_id" not in cols_s:
                 try: db.execute("ALTER TABLE sightings ADD COLUMN session_id TEXT DEFAULT ''")
-                except sqlite3.OperationalError: pass
+                except sqlite3.OperationalError as _e:
+                    log.debug("migrate_db: suppressed sqlite3.OperationalError: %s", _e)
             db.execute("INSERT INTO schema_migrations VALUES(4, ?, 'Add plate_digits/letters, alert dispatch_status, and session_id')", (time.time(),))
 
         if cur_ver < 5:
@@ -569,7 +584,8 @@ def migrate_db(db, lock, db_path=None):
             ):
                 if col not in cols_a:
                     try: db.execute(ddl)
-                    except sqlite3.OperationalError: pass
+                    except sqlite3.OperationalError as _e:
+                        log.debug("migrate_db: suppressed sqlite3.OperationalError: %s", _e)
 
             cols_p = {r[1] for r in db.execute("PRAGMA table_info(persons)").fetchall()}
             if "id" not in cols_p:
@@ -593,7 +609,8 @@ def migrate_db(db, lock, db_path=None):
             cols_f = {r[1] for r in db.execute("PRAGMA table_info(faces)").fetchall()}
             if "person_id" not in cols_f:
                 try: db.execute("ALTER TABLE faces ADD COLUMN person_id INTEGER DEFAULT 0")
-                except sqlite3.OperationalError: pass
+                except sqlite3.OperationalError as _e:
+                    log.debug("migrate_db: suppressed sqlite3.OperationalError: %s", _e)
 
             v_rows = db.execute("SELECT plate, COALESCE(governorate,'') FROM vehicles").fetchall()
             for pl, gov in v_rows:
@@ -623,13 +640,15 @@ def migrate_db(db, lock, db_path=None):
             ):
                 if col not in cols_f:
                     try: db.execute(ddl)
-                    except sqlite3.OperationalError: pass
+                    except sqlite3.OperationalError as _e:
+                        log.debug("migrate_db: suppressed sqlite3.OperationalError: %s", _e)
             db.execute("CREATE INDEX IF NOT EXISTS idx_faces_person_id ON faces(person_id)")
 
             cols_a = {r[1] for r in db.execute("PRAGMA table_info(alerts)").fetchall()}
             if "dispatch_owner" not in cols_a:
                 try: db.execute("ALTER TABLE alerts ADD COLUMN dispatch_owner TEXT DEFAULT ''")
-                except sqlite3.OperationalError: pass
+                except sqlite3.OperationalError as _e:
+                    log.debug("migrate_db: suppressed sqlite3.OperationalError: %s", _e)
 
             db.executescript("""
             CREATE TABLE IF NOT EXISTS evidence_archive_ops(
@@ -690,10 +709,12 @@ def migrate_db(db, lock, db_path=None):
             cols_a = {r[1] for r in db.execute("PRAGMA table_info(alerts)").fetchall()}
             if "verified" not in cols_a:
                 try: db.execute("ALTER TABLE alerts ADD COLUMN verified INTEGER DEFAULT 0")
-                except sqlite3.OperationalError: pass
+                except sqlite3.OperationalError as _e:
+                    log.debug("migrate_db: suppressed sqlite3.OperationalError: %s", _e)
             if "sighting_id" not in cols_a:
                 try: db.execute("ALTER TABLE alerts ADD COLUMN sighting_id INTEGER DEFAULT 0")
-                except sqlite3.OperationalError: pass
+                except sqlite3.OperationalError as _e:
+                    log.debug("migrate_db: suppressed sqlite3.OperationalError: %s", _e)
             db.execute("INSERT INTO schema_migrations VALUES(8, ?, 'Operator feedback table, alerts.verified/sighting_id, camera_codes map')", (time.time(),))
 
         if cur_ver < 9:
