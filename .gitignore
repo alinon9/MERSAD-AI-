@@ -8,3 +8,4 @@ evidence/
 evidence_archive/
 *.db
 *.log
+.measure_data/
