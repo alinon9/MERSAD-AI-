@@ -2819,6 +2819,7 @@ def main():
     ap.add_argument("--host", default=cfg.get("host", "127.0.0.1"), help="Bind address (default 127.0.0.1; use 0.0.0.0 for LAN)")
     ap.add_argument("--plate-model", help="optional YOLO plate detector .pt")
     ap.add_argument("--imgsz", type=int, default=YOLO_IMGSZ, help="YOLO vehicle input size (default 640; P1, was 480)")
+    ap.add_argument("--detect-every", type=int, default=6, help="Run vehicle/plate detection every N frames per camera (default 6; lower = more responsive, higher CPU)")
     ap.add_argument("--trucks-only", action="store_true", default=cfg["trucks_only"])
     ap.add_argument("--no-vehicles", action="store_true")
     ap.add_argument("--truck-curfew", default=cfg["truck_curfew"], help="restricted hours for trucks, e.g. 22-5")
@@ -2862,6 +2863,7 @@ def main():
         archive_old_evidence(a.retention_days, who="startup")
 
     curfew = tuple(map(int, a.truck_curfew.split("-"))) if a.truck_curfew else None
+    det_every = max(1, int(a.detect_every))  # P2-A: configurable detection interval
     if a.imgsz:
         YOLO_IMGSZ = int(a.imgsz)  # P1: CLI override of the vehicle detection input size
     fetch_models()
@@ -3088,8 +3090,9 @@ def main():
                         t_faces = now_loop
                         bus.publish({"type": "faces", "n": len(fs), "names": sorted({x for x in names if x != "unenrolled"})})
 
-                    # P0-D: Use per-camera frame counter st["n"] % 6 == 0 so every camera gets equal detection scheduling!
-                    if st["n"] % 6 == 0:
+                    # P0-D: Per-camera frame counter so every camera gets equal detection scheduling.
+                    # Interval configurable via --detect-every (default 6; P2-A).
+                    if st["n"] % det_every == 0:
                         st["det_runs"] += 1
                         st["boxes"], st["vboxes"] = [], detect_vehicles(frame, vyolo)
                         now_f = time.time()
