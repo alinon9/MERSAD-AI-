@@ -1,6 +1,6 @@
 """رصد (Rasd) pairing for MERSAD AI.
 
-Rasd is the companion Android app that turns a phone into an MJPEG network camera.
+Rasd is the companion Android app that turns a phone into a network camera (H.264/RTSP, MJPEG fallback).
 This module lets MERSAD add such a camera at runtime without typing URLs:
 
   1. The operator presses «ربط رصد» in the dashboard -> start_pairing() makes a one-time
@@ -12,6 +12,7 @@ This module lets MERSAD add such a camera at runtime without typing URLs:
      stream token, saves the camera and hands it to the live loop.
 
 Stream contract of the Rasd app (also what MERSAD reads):
+  rtsp://rasd:TOKEN@IP:RTSP_PORT/live   H.264 over RTSP (TCP interleaved), optional, sent as rtsp_port when pairing
   GET /video     multipart/x-mixed-replace MJPEG (boundary=frame)
   GET /snapshot  one JPEG
   Auth: HTTP Basic (any user, password = stream token) or ?t=TOKEN.
@@ -60,6 +61,41 @@ def build_stream_url(ip, port, token):
     return f"http://rasd:{token}@{ip}:{int(port)}/video"
 
 
+def build_rtsp_url(ip, rtsp_port, token):
+    return f"rtsp://rasd:{token}@{ip}:{int(rtsp_port)}/live"
+
+
+def probe_rtsp(ip, port, token, timeout=4.0):
+    """True when the phone's RTSP server accepts this token and describes an H.264 video track."""
+    import base64
+    auth = base64.b64encode(f"rasd:{token}".encode()).decode()
+    req = (f"DESCRIBE rtsp://{ip}:{int(port)}/live RTSP/1.0\r\nCSeq: 1\r\nAccept: application/sdp\r\n"
+           f"Authorization: Basic {auth}\r\n\r\n").encode()
+    try:
+        with socket.create_connection((ip, int(port)), timeout=timeout) as s:
+            s.settimeout(timeout)
+            s.sendall(req)
+            buf = b""
+            while b"\r\n\r\n" not in buf and len(buf) < 8192:
+                d = s.recv(4096)
+                if not d:
+                    break
+                buf += d
+            head, _, rest = buf.partition(b"\r\n\r\n")
+            if not head.startswith(b"RTSP/1.0 200"):
+                return False
+            m = re.search(rb"content-length:\s*(\d+)", head, re.I)
+            need = int(m.group(1)) if m else 0
+            while len(rest) < need and len(rest) < 8192:
+                d = s.recv(4096)
+                if not d:
+                    break
+                rest += d
+            return b"H264" in rest
+    except (OSError, ValueError):
+        return False
+
+
 def probe_snapshot(ip, port, token, timeout=4.0):
     """True when the phone answers /snapshot with a JPEG for this token."""
     req = urllib.request.Request(f"http://{ip}:{int(port)}/snapshot?t={token}")
@@ -72,9 +108,9 @@ def probe_snapshot(ip, port, token, timeout=4.0):
 
 
 class RasdManager:
-    def __init__(self, store_path, on_add=None, on_remove=None, probe=probe_snapshot):
+    def __init__(self, store_path, on_add=None, on_remove=None, probe=probe_snapshot, probe_h264=probe_rtsp):
         self.store_path = store_path
-        self.on_add, self.on_remove, self.probe = on_add, on_remove, probe
+        self.on_add, self.on_remove, self.probe, self.probe_h264 = on_add, on_remove, probe, probe_h264
         self._lock = threading.Lock()
         self._code = None            # (code, expires_ts)
         self._bad = {}               # ip -> [count, blocked_until]
@@ -116,7 +152,7 @@ class RasdManager:
         return {"ok": True}
 
     def list_cams(self):
-        return {"ok": True, "cams": [{k: c.get(k) for k in ("cam", "name", "ip", "port", "ts")} for c in self.cams],
+        return {"ok": True, "cams": [{k: c.get(k) for k in ("cam", "name", "ip", "port", "ts")} | {"proto": c.get("proto", "mjpeg")} for c in self.cams],
                 "pairing": self._pairing_left()}
 
     def _pairing_left(self):
@@ -163,28 +199,42 @@ class RasdManager:
                 return {"ok": False, "error": "بيانات البث غير صالحة"}
             if len(self.cams) >= RASD_MAX_CAMERAS and not any(c["ip"] == ip and c["port"] == port for c in self.cams):
                 return {"ok": False, "error": "تم الوصول للحد الأقصى من كاميرات رصد"}
+        # H.264/RTSP is optional: the app sends rtsp_port when it streams H.264. If MERSAD cannot reach it,
+        # fall back to the MJPEG stream the app always serves.
+        rtsp_port = None
+        try:
+            rp = int(data.get("rtsp_port") or 0)
+            if 1024 <= rp <= 65535:
+                rtsp_port = rp
+        except (TypeError, ValueError):
+            pass
         # probe outside the lock (network)
-        if not self.probe(ip, port, token):
+        proto, note = "mjpeg", ""
+        if rtsp_port and self.probe_h264(ip, rtsp_port, token):
+            proto = "rtsp"
+        elif not self.probe(ip, port, token):
             return {"ok": False, "error": "تعذّر الوصول لبث الجوال من هذا الجهاز. تأكد أن البث يعمل وأن الشبكة واحدة."}
+        elif rtsp_port:
+            note = " (تعذّر H.264 فتم استخدام MJPEG)"
         name = _clean_name(data.get("name"))
         with self._lock:
             self._code = None                    # single use
             self._bad.pop(ip, None)
             same = next((c for c in self.cams if c["ip"] == ip and c["port"] == port), None)
-            url = build_stream_url(ip, port, token)
+            url = build_rtsp_url(ip, rtsp_port, token) if proto == "rtsp" else build_stream_url(ip, port, token)
             if same:                              # re-pair: refresh token/name, keep camera id
-                same.update(url=url, name=name, ts=int(now))
+                same.update(url=url, name=name, ts=int(now), proto=proto)
                 cam = same["cam"]
                 entry, is_new = same, False
             else:
                 cam = _cam_id(name, {c["cam"] for c in self.cams})
-                entry = {"cam": cam, "name": name, "ip": ip, "port": port, "url": url, "ts": int(now)}
+                entry = {"cam": cam, "name": name, "ip": ip, "port": port, "url": url, "ts": int(now), "proto": proto}
                 self.cams.append(entry)
                 is_new = True
             self._save()
         if self.on_add:
             self.on_add(dict(entry), is_new)
-        return {"ok": True, "cam": cam, "message": "تم ربط الكاميرا بمرصاد"}
+        return {"ok": True, "cam": cam, "proto": proto, "message": "تم ربط الكاميرا بمرصاد" + (" (H.264)" if proto == "rtsp" else note)}
 
 
 # ---- LAN discovery: phone broadcasts a UDP query, MERSAD answers with its HTTP port ----

@@ -43,6 +43,9 @@ class RasdService : LifecycleService() {
         @Volatile var running = false
         @Volatile var port = 0
         @Volatile var lastError: String? = null
+        @Volatile var rtspPort = 0
+        @Volatile var rtspReady = false
+        @Volatile var h264Mode = false
         const val CH = "rasd_stream"
 
         fun lanIp(): String? = try {
@@ -59,6 +62,9 @@ class RasdService : LifecycleService() {
 
     private lateinit var prefs: Prefs
     private var server: RasdServer? = null
+    private var rtsp: ye.mersad.rasd.core.RtspServer? = null
+    private var enc: H264Encoder? = null
+    private var lastJpegAt = 0L
     private val exec = Executors.newSingleThreadExecutor()
     private var provider: ProcessCameraProvider? = null
     private var analysis: ImageAnalysis? = null
@@ -81,6 +87,12 @@ class RasdService : LifecycleService() {
             port = srv.start(prefs.port)
             prefs.port = port
             server = srv
+            h264Mode = prefs.h264
+            if (h264Mode) {
+                val r = ye.mersad.rasd.core.RtspServer({ prefs.token })
+                rtspPort = r.start(prefs.rtspPort); prefs.rtspPort = rtspPort
+                rtsp = r; enc = H264Encoder(r)
+            } else { rtspPort = 0 }
             acquireLocks()
             bindCamera()
             running = true
@@ -157,10 +169,21 @@ class RasdService : LifecycleService() {
             var nv = Yuv.toNv21(img)
             val rot = img.imageInfo.rotationDegrees
             if (rot != 0) { nv = ye.mersad.rasd.core.Nv21.rotate(nv, w, h, rot); if (rot == 90 || rot == 270) { val t = w; w = h; h = t } }
-            val bos = ByteArrayOutputStream(256 * 1024)
-            YuvImage(nv, ImageFormat.NV21, w, h, null).compressToJpeg(Rect(0, 0, w, h), prefs.quality, bos)
-            hub.publish(bos.toByteArray(), w, h)
-        } catch (e: Exception) { lastError = e.message } finally { img.close() }
+            val e = enc
+            if (e != null) {
+                if (e.ensure(w, h, prefs.fps, Prefs.BPP[prefs.qIndex.coerceIn(0, Prefs.BPP.lastIndex)])) {
+                    e.encode(nv, w, h, System.nanoTime() / 1000)
+                    rtspReady = rtsp?.hasParams() == true
+                } else if (e.lastError != null) lastError = "H.264: " + e.lastError
+            }
+            // MJPEG: full rate when it is the chosen mode; in H.264 mode only a few frames/s for the preview and /snapshot
+            if (e == null || now - lastJpegAt >= 125) {
+                lastJpegAt = now
+                val bos = ByteArrayOutputStream(256 * 1024)
+                YuvImage(nv, ImageFormat.NV21, w, h, null).compressToJpeg(Rect(0, 0, w, h), prefs.quality, bos)
+                hub.publish(bos.toByteArray(), w, h)
+            }
+        } catch (ex: Exception) { lastError = ex.message } finally { img.close() }
     }
 
     override fun onDestroy() {
@@ -168,6 +191,9 @@ class RasdService : LifecycleService() {
         orient?.disable()
         try { provider?.unbindAll() } catch (_: Exception) {}
         server?.stop(); server = null
+        try { rtsp?.stop() } catch (_: Exception) {}; rtsp = null
+        try { enc?.release() } catch (_: Exception) {}; enc = null
+        rtspReady = false; rtspPort = 0; h264Mode = false
         try { wake?.release() } catch (_: Exception) {}
         try { wifi?.release() } catch (_: Exception) {}
         exec.shutdown()

@@ -330,7 +330,7 @@ async function rasdLoad(quiet){
  const r=await post("/api/rasd/list",{});
  if(!r.ok){if(!quiet)$("#rasd-tb").innerHTML=`<p class="mu">${esc(r.error||"تعذّر التحميل")}</p>`;return}
  if(rasdTimer&&window._rasdBase!==undefined&&JSON.stringify(r.cams.map(c=>c.cam+c.ts))!==window._rasdBase){clearInterval(rasdTimer);rasdTimer=null;$("#rasd-box").innerHTML='<p style="color:var(--grn);font-weight:700">تم ربط الجوال بمرصاد بنجاح.</p>';toast("تم ربط كاميرا رصد")}
- $("#rasd-tb").innerHTML=r.cams.length?`<table><thead><tr><th>الكاميرا</th><th>الاسم</th><th>عنوان الجوال</th><th>وقت الربط</th><th></th></tr></thead><tbody>${r.cams.map(c=>`<tr><td><b>${esc(c.cam)}</b></td><td>${esc(c.name)}</td><td style="direction:ltr">${esc(c.ip)}:${+c.port}</td><td>${fmt(c.ts)}</td><td><button class="er" onclick="rasdRemove('${esc(c.cam)}')">إزالة</button></td></tr>`).join("")}</tbody></table>`:'<p class="mu">لا توجد كاميرات رصد مربوطة بعد.</p>'}
+ $("#rasd-tb").innerHTML=r.cams.length?`<table><thead><tr><th>الكاميرا</th><th>الاسم</th><th>عنوان الجوال</th><th>نوع البث</th><th>وقت الربط</th><th></th></tr></thead><tbody>${r.cams.map(c=>`<tr><td><b>${esc(c.cam)}</b></td><td>${esc(c.name)}</td><td style="direction:ltr">${esc(c.ip)}:${+c.port}</td><td>${c.proto=="rtsp"?"H.264":"MJPEG"}</td><td>${fmt(c.ts)}</td><td><button class="er" onclick="rasdRemove('${esc(c.cam)}')">إزالة</button></td></tr>`).join("")}</tbody></table>`:'<p class="mu">لا توجد كاميرات رصد مربوطة بعد.</p>'}
 async function rasdRemove(cam){if(!confirm("إزالة هذه الكاميرا من مرصاد؟"))return;const r=await post("/api/rasd/remove",{cam});toast(r.ok?"تمت الإزالة":(r.error||"تعذّرت الإزالة"));rasdLoad(true)}
 
 /* ---------- learning, trends & path tracking ---------- */

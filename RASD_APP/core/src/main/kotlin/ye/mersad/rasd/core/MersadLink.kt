@@ -60,8 +60,8 @@ object MersadLink {
         c.inputStream.bufferedReader().readText().contains("\"mersad\"")
     } catch (_: Exception) { false }
 
-    fun pair(host: String, port: Int, code: String, name: String, streamPort: Int, token: String): PairResult {
-        val body = """{"code":"${esc(code)}","name":"${esc(name)}","port":$streamPort,"token":"${esc(token)}"}"""
+    fun pair(host: String, port: Int, code: String, name: String, streamPort: Int, token: String, rtspPort: Int = 0): PairResult {
+        val body = """{"code":"${esc(code)}","name":"${esc(name)}","port":$streamPort,"token":"${esc(token)}"${if (rtspPort > 0) ",\"rtsp_port\":$rtspPort" else ""}}"""
         return try {
             val c = URL("http://$host:$port/api/rasd/pair").openConnection() as HttpURLConnection
             c.requestMethod = "POST"; c.doOutput = true

@@ -2299,6 +2299,49 @@ def run_p1_tests():
         srv_mod.H._AUTH_FAILS.clear()
 
 
+def run_rasd_rtsp_tests():
+    import rasd as rasd_mod, base64
+    tok = "R" * 24
+    sdp = b"v=0\r\nm=video 0 RTP/AVP 96\r\na=rtpmap:96 H264/90000\r\n"
+    srv = socket.socket(); srv.bind(("127.0.0.1", 0)); srv.listen(4); rport = srv.getsockname()[1]
+    stop = threading.Event()
+    def serve():
+        srv.settimeout(0.5)
+        while not stop.is_set():
+            try:
+                c, _ = srv.accept()
+            except OSError:
+                continue
+            req = c.recv(4096).decode("latin1")
+            good = base64.b64encode(("rasd:" + tok).encode()).decode()
+            if "Authorization: Basic " + good in req:
+                c.sendall(b"RTSP/1.0 200 OK\r\nCSeq: 1\r\nContent-Length: %d\r\n\r\n" % len(sdp) + sdp)
+            else:
+                c.sendall(b"RTSP/1.0 401 Unauthorized\r\nCSeq: 1\r\n\r\n")
+            c.close()
+    threading.Thread(target=serve, daemon=True).start()
+    check("RASD", "RTSP probe accepts the right token and an H.264 track", rasd_mod.probe_rtsp("127.0.0.1", rport, tok))
+    check("RASD", "RTSP probe rejects a wrong token", not rasd_mod.probe_rtsp("127.0.0.1", rport, "W" * 24))
+    stop.set(); srv.close()
+    check("RASD", "RTSP probe is False when nothing listens", not rasd_mod.probe_rtsp("127.0.0.1", 1, tok, timeout=1.0))
+    tmpf = os.path.join(WORK, ".rasd_rtsp_cams.json")
+    mgr = rasd_mod.RasdManager(tmpf, probe=lambda ip, port, t, timeout=4.0: True, probe_h264=lambda ip, port, t, timeout=4.0: True)
+    mgr.start_pairing({}); code = mgr._code[0]
+    r = mgr.pair({"code": code, "name": "Phone H", "port": 8080, "rtsp_port": 8554, "token": tok}, "10.0.0.7")
+    check("RASD", "pairing with rtsp_port uses an rtsp:// URL on the connecting IP with credentials in userinfo",
+          r["ok"] and r["proto"] == "rtsp" and mgr.cams[0]["url"] == f"rtsp://rasd:{tok}@10.0.0.7:8554/live", r)
+    check("RASD", "the RTSP stream token is hidden by the log redaction", tok not in not_mod._redact(mgr.cams[0]["url"]))
+    check("RASD", "camera list reports the stream type", mgr.list_cams()["cams"][0]["proto"] == "rtsp")
+    mgr2 = rasd_mod.RasdManager(tmpf + "2", probe=lambda ip, port, t, timeout=4.0: True, probe_h264=lambda ip, port, t, timeout=4.0: False)
+    mgr2.start_pairing({}); code2 = mgr2._code[0]
+    r2 = mgr2.pair({"code": code2, "name": "Phone H", "port": 8080, "rtsp_port": 8554, "token": tok}, "10.0.0.8")
+    check("RASD", "if RTSP is unreachable pairing falls back to the MJPEG URL", r2["ok"] and r2["proto"] == "mjpeg" and mgr2.cams[0]["url"].startswith("http://"), r2)
+    mgr3 = rasd_mod.RasdManager(tmpf + "3", probe=lambda ip, port, t, timeout=4.0: True, probe_h264=lambda ip, port, t, timeout=4.0: True)
+    mgr3.start_pairing({}); code3 = mgr3._code[0]
+    r3 = mgr3.pair({"code": code3, "name": "Phone H", "port": 8080, "rtsp_port": 80, "token": tok}, "10.0.0.9")
+    check("RASD", "an invalid rtsp_port is ignored (MJPEG used)", r3["ok"] and r3["proto"] == "mjpeg")
+
+
 def run_rasd_tests():
     import rasd as rasd_mod
     tmpf = os.path.join(WORK, ".rasd_test_cams.json")
@@ -2375,6 +2418,7 @@ def run_rasd_tests():
 
 run_round5_tests()
 run_rasd_tests()
+run_rasd_rtsp_tests()
 run_p0_tests()
 run_p1_tests()
 run_wanted_tests()

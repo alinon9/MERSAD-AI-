@@ -19,8 +19,24 @@ fun main(args: Array<String>) {
             var i = 0
             while (true) { hub.publish(frames[i++ % frames.size], 640, 480); Thread.sleep(66) }
         }
+        "rtsp-serve" -> {   // rtsp-serve <port> <token> <annexb.h264 with AUDs> : loops the file as a live stream
+            val data = File(args[3]).readBytes()
+            val srv = RtspServer({ args[2] })
+            val p = srv.start(args[1].toInt())
+            val nals = H264.splitNals(data)
+            val spsN = nals.first { H264.type(it) == 7 }; val ppsN = nals.first { H264.type(it) == 8 }
+            srv.setParams(spsN, ppsN)
+            val aus = ArrayList<Pair<ByteArray, Boolean>>()
+            var cur = ArrayList<ByteArray>()
+            fun flush() { if (cur.isNotEmpty()) { val bo = java.io.ByteArrayOutputStream(); cur.forEach { bo.write(byteArrayOf(0, 0, 0, 1)); bo.write(it) }; aus.add(bo.toByteArray() to cur.any { H264.type(it) == 5 }); cur = ArrayList() } }
+            for (n in nals) { if (H264.type(n) == 9) flush(); if (H264.type(n) != 7 && H264.type(n) != 8) cur.add(n) }
+            flush()
+            println("RTSP_SERVING $p aus=${aus.size}")
+            var i = 0L
+            while (true) { val a = aus[(i % aus.size).toInt()]; srv.feed(a.first, i * 66_666L, a.second); i++; Thread.sleep(66) }
+        }
         "pair" -> {
-            val r = MersadLink.pair(args[1], args[2].toInt(), args[3], "اختبار", args[4].toInt(), args[5])
+            val r = MersadLink.pair(args[1], args[2].toInt(), args[3], "اختبار", args[4].toInt(), args[5], args.getOrNull(6)?.toInt() ?: 0)
             println("PAIR ${r.ok} ${r.message} ${r.cam}")
             System.exit(if (r.ok) 0 else 1)
         }
@@ -33,6 +49,10 @@ fun main(args: Array<String>) {
 private fun check(n: String, ok: Boolean) { println((if (ok) "PASS " else "FAIL ") + n); if (!ok) System.exit(1) }
 
 private fun unit() {
+    run {
+        val nals = H264.splitNals(byteArrayOf(0,0,0,1,0x67,1,2, 0,0,1,0x68,3, 0,0,0,1,0x65,9,9,9))
+        check("h264 split nals (3 and 4 byte start codes)", nals.size == 3 && nals[0].toList() == listOf<Byte>(0x67,1,2) && nals[1].toList() == listOf<Byte>(0x68,3) && H264.type(nals[2]) == 5)
+    }
     // NV21 rotation: 4x2 image, Y = 0..7, chroma pairs (V,U) = (10,11),(12,13)
     run {
         val w = 4; val h = 2

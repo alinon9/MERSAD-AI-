@@ -166,11 +166,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun showSettings() {
         val lay = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(16), dp(20), dp(8)); setBackgroundColor(PAN); layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        lay.addView(labeled("نوع البث", spinner(listOf("H.264 (أسلس وأوضح)", "MJPEG (احتياطي)"), if (prefs.h264) 0 else 1) { prefs.h264 = it == 0; restartIfRunning() }))
         lay.addView(labeled("الدقة", spinner(Prefs.RES.map { it.first }, prefs.resIndex) { prefs.resIndex = it; restartIfRunning() }))
         lay.addView(labeled("الإطارات في الثانية", spinner(Prefs.FPS.map { "$it" }, prefs.fpsIndex) { prefs.fpsIndex = it; restartIfRunning() }))
         lay.addView(labeled("جودة الصورة", spinner(Prefs.QUAL.map { it.first }, prefs.qIndex) { prefs.qIndex = it; restartIfRunning() }))
         lay.addView(labeled("الكاميرا", spinner(listOf("الخلفية", "الأمامية"), if (prefs.front) 1 else 0) { prefs.front = it == 1; restartIfRunning() }))
-        lay.addView(tv("الأفضل جودة: 1920×1080 أو أعلى مع جودة 90+ (يحتاج واي فاي 5GHz قوي). إذا تقطّع البث نزّل الدقة أو الإطارات. إذا الجوال لا يدعم الدقة المختارة يستخدم أقرب دقة متاحة. ثبّت الجوال وأبقِه على الشاحن.", 12f, MU).apply { setPadding(0, dp(10), 0, 0) })
+        lay.addView(tv("H.264 يعطي صورة أوضح وأسلس بشبكة أخف من MJPEG. ارجع لـMJPEG إذا واجهت مشكلة. الأفضل: 1920×1080 مع جودة 90. إذا تقطّع البث نزّل الدقة أو الإطارات. إذا الجوال لا يدعم الدقة المختارة يستخدم أقرب دقة متاحة. ثبّت الجوال وأبقِه على الشاحن.", 12f, MU).apply { setPadding(0, dp(10), 0, 0) })
         AlertDialog.Builder(this).setTitle("إعدادات البث").setView(lay).setPositiveButton("تم", null).show()
     }
 
@@ -211,6 +212,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun streamUrl(withToken: Boolean): String? {
         val ip = RasdService.lanIp() ?: return null
+        if (RasdService.running && RasdService.h264Mode && RasdService.rtspPort > 0)
+            return if (withToken) "rtsp://rasd:${prefs.token}@$ip:${RasdService.rtspPort}/live" else "rtsp://$ip:${RasdService.rtspPort}/live"
         val p = if (RasdService.port > 0) RasdService.port else prefs.port
         return if (withToken) "http://rasd:${prefs.token}@$ip:$p/video" else "http://$ip:$p/video"
     }
@@ -275,10 +278,10 @@ class MainActivity : AppCompatActivity() {
             if (!RasdService.running) startStream()
             thread {
                 var waited = 0
-                while ((!RasdService.running || RasdService.hub.jpeg == null) && waited < 12000) { Thread.sleep(300); waited += 300 }
+                while ((!RasdService.running || RasdService.hub.jpeg == null || (prefs.h264 && !RasdService.rtspReady)) && waited < 15000) { Thread.sleep(300); waited += 300 }
                 val r = if (!RasdService.running || RasdService.hub.jpeg == null) null else {
                     if (!MersadLink.hello(a.first, a.second)) null.also { runOnUiThread { res.text = "العنوان لا يخص مرصاد أو لا يمكن الوصول إليه" } }
-                    else MersadLink.pair(a.first, a.second, code, prefs.deviceName, RasdService.port, prefs.token)
+                    else MersadLink.pair(a.first, a.second, code, prefs.deviceName, RasdService.port, prefs.token, if (RasdService.h264Mode && RasdService.rtspReady) RasdService.rtspPort else 0)
                 }
                 runOnUiThread {
                     ok.isEnabled = true
