@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Rasd" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#0A1120</item>
+        <item name="android:statusBarColor">#0A1120</item>
+        <item name="android:navigationBarColor">#0A1120</item>
+        <item name="android:textColor">#E7EDF8</item>
+        <item name="colorAccent">#38D0E8</item>
+    </style>
+</resources>

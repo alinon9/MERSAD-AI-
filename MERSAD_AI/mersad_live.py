@@ -110,6 +110,7 @@ from server import bus, start_server
 import notify as _notify_mod
 from notify import send_alert, start_listener, _redact as redact_url, UncertainDeliveryError
 import registry as R
+import rasd as _rasd
 
 
 def _setup_logging(max_bytes=2_000_000, backup_count=3):
@@ -2541,6 +2542,69 @@ def stats():
     return d
 
 
+# ---- Rasd (phone camera app) pairing: cameras added at runtime ----
+RASD = None                          # rasd.RasdManager, created in main()
+_RASD_EVENTS = []                    # ("add", entry) / ("remove", cam), drained by the main loop
+_RASD_LOCK = threading.Lock()
+_RASD_STORE = os.path.join(APPDIR, ".mersad_rasd_cams.json")
+
+
+class _AnyEvent:
+    """is_set() when either the per-camera or the global stop event is set."""
+    def __init__(self, *evs): self.evs = evs
+    def is_set(self): return any(e.is_set() for e in self.evs)
+    def wait(self, t=None): return self.evs[0].wait(t)
+
+
+def _rasd_on_add(entry, is_new):
+    with _RASD_LOCK:
+        _RASD_EVENTS.append(("add", entry))
+
+
+def _rasd_on_remove(cam):
+    with _RASD_LOCK:
+        _RASD_EVENTS.append(("remove", cam))
+
+
+def _rasd_start_api(d, ip):
+    if RASD is None:
+        return {"ok": False, "error": "غير متاح"}
+    from server import get_lan_ip
+    lan_ip = get_lan_ip()
+    return RASD.start_pairing({"address": f"{lan_ip}:{bus.port}", "lan_ready": bus.host == "0.0.0.0",
+                               "discovery": bus.host == "0.0.0.0"})
+
+
+def _rasd_list_api(d, ip):
+    return RASD.list_cams() if RASD else {"ok": False, "error": "غير متاح"}
+
+
+def _rasd_remove_api(d, ip):
+    if RASD is None:
+        return {"ok": False, "error": "غير متاح"}
+    res = RASD.remove(str(d.get("cam", "")))
+    if res.get("ok"):
+        log("rasd camera unpaired", str(d.get("cam", ""))[:40])
+    return res
+
+
+def _new_cam_state(cam_name, src_item, cap_obj, is_open, is_eof, now_init):
+    return {
+        "cam": cam_name, "src": src_item, "lock": threading.Lock(), "cap": cap_obj,
+        "status": "online" if is_open else "reconnecting",
+        "n": 0, "det_runs": 0, "votes": {}, "tracks": {}, "last_seen": {}, "last_plate": None,
+        "boxes": [], "vboxes": [],
+        "fail_count": 0 if is_open else 1, "consec_errors": 0,
+        "disconnected_since": 0.0 if is_open else now_init,
+        "next_reconnect_ts": 0.0 if is_open else (now_init + _compute_reconnect_backoff(1)),
+        "offline_alert_sent": False, "fps": 0.0, "fps_t": now_init, "fps_n": 0,
+        "latest_frame": None, "latest_frame_seq": 0, "last_processed_seq": 0,
+        "last_frame_ts": now_init if is_open else 0.0,
+        "read_failed": not is_open, "just_reconnected": False,
+        "logged_session_start": is_open, "eof": is_eof,
+    }
+
+
 def wire():
     bus.on_stats = stats
     bus.verify, bus.on_list, bus.on_template, bus.on_import = verify, R.list_rows, R.template, R.import_file
@@ -2568,8 +2632,13 @@ def wire():
         "/api/vehicle/delete": lambda d, ip: R.delete("vehicles", d.get("key", ""), ip),
         "/api/person": R.save_person,
         "/api/person/delete": lambda d, ip: R.delete("persons", d.get("key", ""), ip),
-        "/api/enroll": enroll_api
+        "/api/enroll": enroll_api,
+        "/api/rasd/start": _rasd_start_api,
+        "/api/rasd/cancel": lambda d, ip: RASD.cancel_pairing() if RASD else {"ok": False},
+        "/api/rasd/list": _rasd_list_api,
+        "/api/rasd/remove": _rasd_remove_api,
     }
+    bus.public_post = {"/api/rasd/pair": lambda d, ip: RASD.pair(d, ip) if RASD else {"ok": False, "error": "غير متاح"}}
 
 
 DEFAULTS = {
@@ -2939,6 +3008,17 @@ def main():
     while len(cams) < len(sources):
         cams.append(f"CAM{len(cams) + 1}")
 
+    global RASD
+    RASD = _rasd.RasdManager(_RASD_STORE, on_add=_rasd_on_add, on_remove=_rasd_on_remove)
+    if RASD.cams:
+        cams = cams[:len(sources)]
+    for _c in RASD.cams:                                   # phones paired in earlier sessions
+        if _c["url"] not in sources and _c["cam"] not in cams:
+            sources.append(_c["url"])
+            while len(cams) < len(sources) - 1:
+                cams.append(f"CAM{len(cams) + 1}")
+            cams.append(_c["cam"])
+
     # P1-G: Only prompt interactively on the VERY FIRST run (not after unattended reboot)
     if len(sys.argv) == 1 and sys.stdin and sys.stdin.isatty() and not cfg.get("first_run_done"):
         s = input(f"Camera source [{redact_url(sources[0])}]  (0 = laptop webcam | http://PHONE_IP:8080/video | rtsp://...): ").strip()
@@ -3009,6 +3089,8 @@ def main():
         print("Telegram buttons active: decisions can be made from the phone.")
     refresh_known()
     srv = start_server(a.port, host=a.host)
+    if a.host == "0.0.0.0":
+        _rasd.start_discovery(a.port, stop_ev, name=os.environ.get("COMPUTERNAME", "MERSAD"))
     if cfg.get("open_browser") and not a.no_window:
         webbrowser.open(f"http://127.0.0.1:{a.port}/?k={bus.token}")
     if not (os.getenv("TELEGRAM_TOKEN") and os.getenv("TELEGRAM_CHAT_ID")):
@@ -3026,38 +3108,7 @@ def main():
             logger.warning("Camera source initially unavailable (entering reconnect monitor): %s (%s)", red_s, cam_name)
             print(f"\nCamera source initially unavailable (monitoring for reconnection): {red_s} ({cam_name})")
 
-        init_status = "online" if is_open else "reconnecting"
-        st = {
-            "cam": cam_name,
-            "src": src_item,
-            "lock": threading.Lock(),
-            "cap": cap_obj,
-            "status": init_status,
-            "n": 0,
-            "det_runs": 0,
-            "votes": {},
-            "tracks": {},
-            "last_seen": {},
-            "last_plate": None,
-            "boxes": [],
-            "vboxes": [],
-            "fail_count": 0 if is_open else 1,
-            "consec_errors": 0,
-            "disconnected_since": 0.0 if is_open else now_init,
-            "next_reconnect_ts": 0.0 if is_open else (now_init + _compute_reconnect_backoff(1)),
-            "offline_alert_sent": False,
-            "fps": 0.0,
-            "fps_t": now_init,
-            "fps_n": 0,
-            "latest_frame": None,
-            "latest_frame_seq": 0,
-            "last_processed_seq": 0,
-            "last_frame_ts": now_init if is_open else 0.0,
-            "read_failed": not is_open,
-            "just_reconnected": False,
-            "logged_session_start": is_open,
-            "eof": is_eof
-        }
+        st = _new_cam_state(cam_name, src_item, cap_obj, is_open, is_eof, now_init)
         if not is_open:
             bus.set_frame(_make_offline_frame(cam_name, "reconnecting"), cam=cam_name, status="reconnecting")
             bus.publish({"type": "camera_status", "cam": cam_name, "status": "reconnecting"})
@@ -3084,7 +3135,48 @@ def main():
             any_alive = False
             processed_any_frame = False
             now_loop = time.time()
-            for cam_name, st in cam_states.items():
+            with _RASD_LOCK:
+                rasd_ev, _RASD_EVENTS[:] = list(_RASD_EVENTS), []
+            for kind_ev, payload_ev in rasd_ev:
+                if kind_ev == "add":
+                    cn = payload_ev["cam"]
+                    old = cam_states.get(cn)
+                    if old is not None:                        # re-pair: swap the source, keep the id
+                        with old["lock"]:
+                            old["src"] = payload_ev["url"]
+                            old["next_reconnect_ts"] = 0.0
+                            old["eof"] = False
+                        continue
+                    stc = _new_cam_state(cn, payload_ev["url"], None, False, False, time.time())
+                    stc["next_reconnect_ts"] = 0.0
+                    stc["fail_count"] = 0
+                    stc["stop"] = threading.Event()
+                    cam_states[cn] = stc
+                    STATUS["cameras"][cn] = {"status": "reconnecting", "fps": 0.0, "frames": 0, "detections": 0, "errors": 0, "fail_count": 0}
+                    STATUS["cam"] = ",".join(cam_states.keys())
+                    bus.set_frame(_make_offline_frame(cn, "reconnecting"), cam=cn, status="reconnecting")
+                    bus.publish({"type": "camera_status", "cam": cn, "status": "reconnecting"})
+                    log("rasd camera added", cn)
+                    th = threading.Thread(target=_camera_reader_worker, args=(stc, _AnyEvent(stc["stop"], stop_ev)), daemon=True, name=f"cam_reader_{cn}")
+                    th.start()
+                    reader_threads.append(th)
+                elif kind_ev == "remove":
+                    old = cam_states.pop(payload_ev, None)
+                    if old is not None:
+                        if "stop" in old:
+                            old["stop"].set()
+                        with old["lock"]:
+                            cap_old, old["cap"] = old["cap"], None
+                        try:
+                            cap_old and cap_old.release()
+                        except Exception as _e:
+                            logger.debug("rasd remove: suppressed Exception: %s", _e)
+                        STATUS["cameras"].pop(payload_ev, None)
+                        bus.cam_frames.pop(payload_ev, None)
+                        STATUS["cam"] = ",".join(cam_states.keys())
+                        bus.publish({"type": "camera_status", "cam": payload_ev, "status": "removed"})
+                        log("rasd camera removed", payload_ev)
+            for cam_name, st in list(cam_states.items()):
                 with st["lock"]:
                     just_rec = st["just_reconnected"]
                     if just_rec:

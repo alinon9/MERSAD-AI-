@@ -1,0 +1,18 @@
+{
+  "source": "0",
+  "cam": "CAM1",
+  "host": "127.0.0.1",
+  "allow_lan": false,
+  "port": 8000,
+  "trucks_only": false,
+  "truck_curfew": "",
+  "face_score": 0.45,
+  "evidence_retention_days": 30,
+  "open_browser": true,
+  "first_run_done": false,
+  "dashboard_token": "",
+  "telegram_token": "",
+  "telegram_chat_id": "",
+  "telegram_patrol_chat_id": "",
+  "camera_links": {}
+}

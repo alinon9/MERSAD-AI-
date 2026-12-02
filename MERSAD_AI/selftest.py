@@ -2299,7 +2299,82 @@ def run_p1_tests():
         srv_mod.H._AUTH_FAILS.clear()
 
 
+def run_rasd_tests():
+    import rasd as rasd_mod
+    tmpf = os.path.join(WORK, ".rasd_test_cams.json")
+    if os.path.exists(tmpf): os.remove(tmpf)
+    added, removed = [], []
+    ok_probe = {"v": True}
+    mgr = rasd_mod.RasdManager(tmpf, on_add=lambda e, n: added.append((e, n)), on_remove=removed.append,
+                               probe=lambda ip, port, tok, timeout=4.0: ok_probe["v"])
+    good = {"name": "Phone A", "port": 8080, "token": "A" * 24}
+    check("RASD", "pair without an active pairing is refused", not mgr.pair({**good, "code": "123456"}, "10.0.0.5")["ok"])
+    st = mgr.start_pairing({"address": "x"})
+    code = st["code"]
+    check("RASD", "pairing code is 6 digits and carries host info", len(code) == 6 and code.isdigit() and st["address"] == "x")
+    check("RASD", "wrong code is refused", not mgr.pair({**good, "code": "00000" + ("1" if code[-1] != "1" else "2")}, "10.0.0.5")["ok"])
+    ok_probe["v"] = False
+    check("RASD", "unreachable phone stream is refused and keeps the code valid", not mgr.pair({**good, "code": code}, "10.0.0.5")["ok"] and mgr._code is not None)
+    ok_probe["v"] = True
+    check("RASD", "bad token / port are refused", not mgr.pair({**good, "code": code, "token": "short"}, "10.0.0.5")["ok"]
+          and not mgr.pair({**good, "code": code, "port": 80}, "10.0.0.5")["ok"])
+    r = mgr.pair({**good, "code": code, "host": "evil.example"}, "10.0.0.5")
+    check("RASD", "correct code pairs; camera URL uses the connecting IP (body host ignored) with credentials in userinfo",
+          r["ok"] and added and added[0][0]["url"] == "http://rasd:" + "A" * 24 + "@10.0.0.5:8080/video" and "evil" not in added[0][0]["url"], r)
+    check("RASD", "code is single use", not mgr.pair({**good, "code": code}, "10.0.0.5")["ok"])
+    check("RASD", "stream token is hidden by the existing log redaction", "A" * 24 not in not_mod._redact(added[0][0]["url"]))
+    mgr2 = rasd_mod.RasdManager(tmpf)
+    check("RASD", "paired cameras persist across restarts", [c["cam"] for c in mgr2.cams] == [r["cam"]])
+    if os.name == "posix":
+        check("RASD", "camera store file is private (0600)", (os.stat(tmpf).st_mode & 0o777) == 0o600)
+    code2 = mgr.start_pairing()["code"]
+    r2 = mgr.pair({**good, "code": code2, "name": "Phone A2"}, "10.0.0.5")
+    check("RASD", "re-pairing the same phone keeps one camera id", r2["ok"] and r2["cam"] == r["cam"] and len(mgr.cams) == 1 and added[-1][1] is False)
+    for _ in range(rasd_mod.RASD_MAX_BAD_CODES):
+        mgr.start_pairing(); mgr.pair({**good, "code": "999999" if mgr._code[0] != "999999" else "999998"}, "10.0.0.9")
+    good_code = mgr.start_pairing()["code"]
+    check("RASD", "after repeated wrong codes the IP is blocked even with the right code", not mgr.pair({**good, "code": good_code}, "10.0.0.9")["ok"])
+    check("RASD", "removing a camera notifies the live loop", mgr.remove(r["cam"])["ok"] and removed == [r["cam"]] and not mgr.cams)
+
+    # HTTP routes: hello and pair are public; start/list/remove need the dashboard token
+    old_tok, old_pp, old_post = srv_mod.bus.token, dict(srv_mod.bus.public_post), dict(srv_mod.bus.post)
+    h = None
+    try:
+        srv_mod.bus.token = "rt"
+        m2 = rasd_mod.RasdManager(tmpf + "2", probe=lambda *a, **k: True)
+        srv_mod.bus.public_post = {"/api/rasd/pair": m2.pair}
+        srv_mod.bus.post = {"/api/rasd/start": lambda d, ip: m2.start_pairing()}
+        h = ThreadingHTTPServer(("127.0.0.1", 0), srv_mod.H)
+        hp = h.server_address[1]
+        threading.Thread(target=h.serve_forever, daemon=True).start()
+        def _req(path, data=None, key=None):
+            q = f"?k={key}" if key else ""
+            rq = urllib.request.Request(f"http://127.0.0.1:{hp}{path}{q}", data=(json.dumps(data).encode() if data is not None else None))
+            try:
+                with urllib.request.urlopen(rq, timeout=5) as rs: return rs.status, json.loads(rs.read().decode())
+            except urllib.error.HTTPError as e: return e.code, {}
+        check("RASD", "/api/rasd/hello is reachable without a token and reveals nothing else", _req("/api/rasd/hello") == (200, {"app": "mersad", "rasd": 1}))
+        check("RASD", "/api/rasd/start needs the dashboard token", _req("/api/rasd/start", {})[0] == 403)
+        code3 = _req("/api/rasd/start", {}, "rt")[1].get("code", "")
+        res3 = _req("/api/rasd/pair", {**good, "code": code3})
+        check("RASD", "/api/rasd/pair works without the dashboard token but only with the one-time code", res3[0] == 200 and res3[1].get("ok") is True, res3)
+        check("RASD", "a wrong code over HTTP is refused", _req("/api/rasd/pair", {**good, "code": "123456"})[1].get("ok") is False)
+    finally:
+        if h is not None: h.shutdown()
+        srv_mod.bus.token, srv_mod.bus.public_post, srv_mod.bus.post = old_tok, old_pp, old_post
+        srv_mod.H._AUTH_FAILS.clear()
+
+    # runtime camera add through the real main-loop pieces
+    st_new = m._new_cam_state("RASD-T", "fake_src", None, False, False, time.time())
+    check("RASD", "a camera state created at runtime starts in 'reconnecting' and is reader-ready",
+          st_new["status"] == "reconnecting" and st_new["cap"] is None and st_new["latest_frame_seq"] == 0)
+    ev = m._AnyEvent(threading.Event(), threading.Event())
+    ev.evs[1].set()
+    check("RASD", "per-camera stop event honours the global stop", ev.is_set())
+
+
 run_round5_tests()
+run_rasd_tests()
 run_p0_tests()
 run_p1_tests()
 run_wanted_tests()

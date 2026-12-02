@@ -1,0 +1,162 @@
+package ye.mersad.rasd
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.PowerManager
+import android.util.Size
+import android.view.OrientationEventListener
+import android.view.Surface
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleService
+import ye.mersad.rasd.core.FrameHub
+import ye.mersad.rasd.core.RasdServer
+import java.io.ByteArrayOutputStream
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.util.concurrent.Executors
+
+/** Keeps the camera and the MJPEG server alive in the background (foreground service). */
+class RasdService : LifecycleService() {
+    companion object {
+        val hub = FrameHub()
+        @Volatile var running = false
+        @Volatile var port = 0
+        @Volatile var lastError: String? = null
+        const val CH = "rasd_stream"
+
+        fun lanIp(): String? = try {
+            NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
+                .flatMap { it.inetAddresses.toList() }.filterIsInstance<Inet4Address>()
+                .map { it.hostAddress ?: "" }.firstOrNull { it.startsWith("192.168.") || it.startsWith("10.") || it.startsWith("172.") }
+                ?: NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
+                    .flatMap { it.inetAddresses.toList() }.filterIsInstance<Inet4Address>().firstOrNull()?.hostAddress
+        } catch (_: Exception) { null }
+
+        fun start(ctx: Context) = ContextCompat.startForegroundService(ctx, Intent(ctx, RasdService::class.java))
+        fun stop(ctx: Context) { ctx.stopService(Intent(ctx, RasdService::class.java)) }
+    }
+
+    private lateinit var prefs: Prefs
+    private var server: RasdServer? = null
+    private val exec = Executors.newSingleThreadExecutor()
+    private var provider: ProcessCameraProvider? = null
+    private var analysis: ImageAnalysis? = null
+    private var orient: OrientationEventListener? = null
+    private var wake: PowerManager.WakeLock? = null
+    private var wifi: WifiManager.WifiLock? = null
+    private var lastFrameAt = 0L
+
+    override fun onCreate() {
+        super.onCreate()
+        prefs = Prefs(this)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        if (running) return START_STICKY
+        goForeground()
+        try {
+            val srv = RasdServer(hub, { prefs.token }, { """{"app":"rasd","w":${hub.width},"h":${hub.height},"frames":${hub.framesTotal}}""" })
+            port = srv.start(prefs.port)
+            prefs.port = port
+            server = srv
+            acquireLocks()
+            bindCamera()
+            running = true
+            lastError = null
+        } catch (e: Exception) {
+            lastError = e.message ?: "تعذّر التشغيل"
+            stopSelf()
+        }
+        return START_STICKY
+    }
+
+    private fun goForeground() {
+        val nm = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CH, "بث الكاميرا", NotificationManager.IMPORTANCE_LOW))
+        val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val n: Notification = NotificationCompat.Builder(this, CH)
+            .setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setContentTitle("رصد يبث الكاميرا")
+            .setContentText("الكاميرا متاحة لمرصاد على الشبكة المحلية")
+            .setOngoing(true).setContentIntent(pi).build()
+        if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA) else startForeground(1, n)
+    }
+
+    private fun acquireLocks() {
+        wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rasd:stream").apply { acquire() }
+        @Suppress("DEPRECATION")
+        wifi = (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
+            .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "rasd:wifi").apply { acquire() }
+    }
+
+    private fun bindCamera() {
+        val fut = ProcessCameraProvider.getInstance(this)
+        fut.addListener({
+            try {
+                val p = fut.get(); provider = p
+                val (w, h) = prefs.size
+                val an = ImageAnalysis.Builder()
+                    .setResolutionSelector(ResolutionSelector.Builder()
+                        .setResolutionStrategy(ResolutionStrategy(Size(w, h), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build())
+                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                an.setAnalyzer(exec) { img -> onFrame(img) }
+                analysis = an
+                orient = object : OrientationEventListener(this) {
+                    override fun onOrientationChanged(o: Int) {
+                        if (o == ORIENTATION_UNKNOWN) return
+                        analysis?.targetRotation = when { o >= 315 || o < 45 -> Surface.ROTATION_0; o < 135 -> Surface.ROTATION_270; o < 225 -> Surface.ROTATION_180; else -> Surface.ROTATION_90 }
+                    }
+                }.also { if (it.canDetectOrientation()) it.enable() }
+                p.unbindAll()
+                p.bindToLifecycle(this, if (prefs.front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, an)
+            } catch (e: Exception) { lastError = "الكاميرا: " + (e.message ?: "تعذّر الفتح"); stopSelf() }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun onFrame(img: ImageProxy) {
+        try {
+            val now = System.currentTimeMillis()
+            if (now - lastFrameAt < 1000L / prefs.fps) return
+            lastFrameAt = now
+            var bmp = img.toBitmap()
+            val rot = img.imageInfo.rotationDegrees
+            if (rot != 0) {
+                val m = Matrix().apply { postRotate(rot.toFloat()) }
+                bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+            }
+            val bos = ByteArrayOutputStream(64 * 1024)
+            bmp.compress(Bitmap.CompressFormat.JPEG, prefs.quality, bos)
+            hub.publish(bos.toByteArray(), bmp.width, bmp.height)
+        } catch (e: Exception) { lastError = e.message } finally { img.close() }
+    }
+
+    override fun onDestroy() {
+        running = false
+        orient?.disable()
+        try { provider?.unbindAll() } catch (_: Exception) {}
+        server?.stop(); server = null
+        try { wake?.release() } catch (_: Exception) {}
+        try { wifi?.release() } catch (_: Exception) {}
+        exec.shutdown()
+        super.onDestroy()
+    }
+}

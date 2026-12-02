@@ -1,3 +1,9 @@
+## رصد (Rasd) phone camera pairing
+- New `rasd.py`: one-time 6-digit pairing code, rate-limited, camera URL taken from the connecting IP, probe of /snapshot, 0600 store, UDP discovery (port 47800, LAN mode only).
+- New dashboard tab «ربط رصد»; cameras are added/removed at runtime without restart and restored on start.
+- Public routes `/api/rasd/hello` and `/api/rasd/pair` (code-protected); all other routes still need the dashboard token.
+- Selftest: 19 new RASD checks (199 total). Companion app source in `RASD_APP/`.
+
 # سجل التغييرات — MERSAD AI (الجولات 1 إلى 5 — `MERSAD_AI_FIXED_5.zip`)
 
 يُوثّق هذا الملف سجل التغييرات الكامل عبر الجولات الخمس، مع تفصيل دقيق لتعديلات الجولة الخامسة النهائية (`MERSAD_AI_FIXED_4.zip` ➔ `MERSAD_AI_FIXED_5.zip`).

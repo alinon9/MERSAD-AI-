@@ -16,6 +16,8 @@ class Bus:
         self.cam_frames = {}                             # cam_id -> {"jpg": bytes, "fid": int, "status": str, "ts": float}
         self.token = secrets.token_urlsafe(12)
         self.post = {}                                   # path -> fn(data: dict, ip) -> dict
+        self.public_post = {}                            # NOT dashboard-token protected: each fn does its own auth (Rasd one-time code)
+        self.host, self.port = "127.0.0.1", 8000
         self.verify = lambda: "Audit chain OK (0 records)"
         self.on_list = self.on_template = self.on_import = self.on_insights = self.on_stats = self.on_path = None
         self.evidence_dir = "evidence"
@@ -129,6 +131,8 @@ class H(BaseHTTPRequestHandler):
         self.send_error(404, "Evidence not found")
 
     def do_GET(self):
+        if urlparse(self.path).path == "/api/rasd/hello":      # lets the Rasd app confirm this is MERSAD (no data)
+            return self._json({"app": "mersad", "rasd": 1})
         p = self._auth()
         if p is None: return
         try:
@@ -168,7 +172,28 @@ class H(BaseHTTPRequestHandler):
             log.error("GET %s failed: %s", p, e)
             self._json({"ok": False, "error": "حدث خطأ داخلي في الخادم"}, code=500)
 
+    def _public_post(self, p):
+        try:
+            n = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            return self.send_error(400)
+        if n < 0 or n > 4096:
+            return self.send_error(413)
+        raw = self.rfile.read(n)
+        try:
+            payload = json.loads(raw.decode("utf-8") if raw else "{}")
+            res = bus.public_post[p](payload, self.client_address[0]) if isinstance(payload, dict) else {"ok": False, "error": "بيانات الطلب غير صالحة"}
+        except json.JSONDecodeError:
+            res = {"ok": False, "error": "صيغة JSON غير صالحة"}
+        except Exception as e:
+            log.error("POST %s failed: %s", p, e)
+            res = {"ok": False, "error": "تعذّر معالجة الطلب"}
+        self._json(res)
+
     def do_POST(self):
+        pp = urlparse(self.path).path
+        if pp in bus.public_post:
+            return self._public_post(pp)
         p = self._auth()
         if p is None: return
         try:
@@ -252,6 +277,7 @@ def start_server(port=8000, host="127.0.0.1"):
     ThreadingHTTPServer.daemon_threads = True
     ThreadingHTTPServer.allow_reuse_address = True
     srv = ThreadingHTTPServer((host, port), H)
+    bus.host, bus.port = host, port
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     local_url = f"http://127.0.0.1:{port}/?k={bus.token}"
     if host == "0.0.0.0":
