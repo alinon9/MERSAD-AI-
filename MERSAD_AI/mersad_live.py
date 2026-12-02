@@ -1978,6 +1978,100 @@ def find_plate_quads(img, yolo=None):
     return out[:3]
 
 
+def _plate_candidate_score(cnt, w, h):
+    """Plate-likeness score in [0,1]: rectangularity (how fully the contour fills its box)
+    plus closeness of the aspect ratio to a typical plate (~3.2:1). P2-B."""
+    if w <= 0 or h <= 0:
+        return 0.0
+    rectangularity = cv2.contourArea(cnt) / float(w * h)
+    aspect = w / float(h)
+    aspect_score = 1.0 - min(abs(aspect - 3.2) / 3.2, 1.0)
+    return 0.6 * rectangularity + 0.4 * aspect_score
+
+
+def _quad_iou(a, b):
+    ax, ay, aw, ah = a[:4]; bx, by, bw, bh = b[:4]
+    x1, y1 = max(ax, bx), max(ay, by)
+    x2, y2 = min(ax + aw, bx + bw), min(ay + ah, by + bh)
+    inter = max(0, x2 - x1) * max(0, y2 - y1)
+    union = aw * ah + bw * bh - inter
+    return inter / float(union) if union > 0 and inter > 0 else 0.0
+
+
+def find_plate_quads_v2(img, yolo=None):
+    """Robust geometric plate candidate search (P2-B). Same contract as find_plate_quads:
+    [(x, y, w, h, pts)], pts = ordered 4-corner polygon or None (YOLO boxes).
+
+    The classic single Canny pass missed plates whose borders are faint (low contrast,
+    shadow/glare bands, motion blur). v2 keeps the original pass and adds:
+    - a CLAHE-enhanced low-threshold Canny pass for faint borders;
+    - a morphological close pass that bridges broken rectangle edges;
+    - plate-likeness scoring (rectangularity + aspect-ratio closeness) instead of pure area ranking;
+    - minAreaRect fallback when approxPolyDP does not yield exactly 4 corners;
+    - grid + IoU deduplication across passes, keeping the 3 best-scoring distinct candidates."""
+    if img is None or getattr(img, "size", 0) == 0:
+        return []
+    H, W = img.shape[:2]
+    if yolo:
+        out = []
+        for b in yolo(img, verbose=False)[0].boxes.xyxy.tolist():
+            x1, y1 = max(0, int(b[0])), max(0, int(b[1]))
+            x2, y2 = min(W, int(b[2])), min(H, int(b[3]))
+            if x2 > x1 and y2 > y1:
+                out.append((x1, y1, x2 - x1, y2 - y1, None))
+        return out
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    g1 = cv2.bilateralFilter(gray, 9, 60, 60)
+    clahe = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(8, 8)).apply(gray)
+    g2 = cv2.bilateralFilter(clahe, 7, 50, 50)
+    e2 = cv2.Canny(g2, 30, 90)
+    passes = [
+        cv2.Canny(g1, 60, 180),
+        e2,
+        cv2.morphologyEx(e2, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (17, 5))),
+    ]
+    cand = {}
+    for edges in passes:
+        cs, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+        for c in sorted(cs, key=cv2.contourArea, reverse=True)[:40]:
+            x, y, w, h = cv2.boundingRect(c)
+            if w < 70 or h < 10 or not (1.8 <= w / float(h) <= 7.0):
+                continue
+            score = _plate_candidate_score(c, w, h)
+            if score < 0.25:
+                continue
+            approx = cv2.approxPolyDP(c, 0.03 * cv2.arcLength(c, True), True)
+            if len(approx) == 4:
+                pts = approx.reshape(4, 2)
+            else:
+                (rcx, rcy), (rw, rh), _ang = cv2.minAreaRect(c)
+                lo, hi = min(rw, rh), max(rw, rh)
+                if lo <= 0 or not (1.8 <= hi / lo <= 7.0):
+                    continue
+                if cv2.contourArea(c) < 0.65 * rw * rh:
+                    continue
+                pts = cv2.boxPoints(((rcx, rcy), (rw, rh), _ang))
+                x, y, w, h = cv2.boundingRect(pts.astype(np.int32))
+                if w < 70 or h < 10:
+                    continue
+            key = (int(x) // 20, int(y) // 20)
+            if key not in cand or cand[key][0] < score:
+                cand[key] = (score, (x, y, w, h, pts))
+    out = []
+    for score, q in sorted(cand.values(), key=lambda t: -t[0]):
+        if all(_quad_iou(q, k) < 0.5 for k in out):
+            out.append(q)
+        if len(out) >= 3:
+            break
+    return out
+
+
+# P2-B: the live pipeline uses the robust v2 search; the classic single-pass search stays
+# available as find_plate_quads_classic for comparison and rollback.
+find_plate_quads_classic = find_plate_quads
+find_plate_quads = find_plate_quads_v2
+
+
 def find_plates(img, yolo=None):
     """Backwards-compatible wrapper: bounding rects only. Use find_plate_quads() when the
     corner points are needed for perspective correction (P1)."""
