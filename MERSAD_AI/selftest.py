@@ -2417,8 +2417,36 @@ def run_rasd_tests():
 
 
 run_round5_tests()
+def run_hires_tests():
+    class FakeDet:
+        def __init__(self): self.size = None
+        def setInputSize(self, sz): self.size = sz
+        def detect(self, img):
+            self.seen = img.shape[:2]
+            h, w = img.shape[:2]
+            f = np.zeros((1, 15), np.float32)
+            f[0, :4] = [w * 0.25, h * 0.25, w * 0.1, h * 0.1]
+            f[0, 4:14] = [w * 0.3] * 10
+            f[0, 14] = 0.9
+            return 1, f
+    d = FakeDet()
+    big = np.zeros((2160, 3840, 3), np.uint8)
+    fs = m.detect_faces_scaled(d, big)
+    check("hires", "4K frame is downscaled to <=960 px wide for YuNet", d.seen[1] == m.FACE_DET_MAX_W and d.size[0] == m.FACE_DET_MAX_W, d.seen)
+    check("hires", "face box mapped back to full-res coordinates", abs(fs[0][0] - 960) < 2 and abs(fs[0][1] - 540) < 2 and abs(fs[0][2] - 384) < 2, fs[0][:4])
+    check("hires", "landmarks mapped back to full-res", abs(fs[0][4] - 1152) < 3, fs[0][4])
+    check("hires", "score column unchanged", abs(fs[0][14] - 0.9) < 1e-4, fs[0][14])
+    small = np.zeros((480, 640, 3), np.uint8)
+    fs2 = m.detect_faces_scaled(d, small)
+    check("hires", "640x480 frame not resized", d.seen == (480, 640) and abs(fs2[0][0] - 160) < 1, d.seen)
+    class NoDet(FakeDet):
+        def detect(self, img): return None, None
+    check("hires", "no faces gives empty result at 1080p", len(m.detect_faces_scaled(NoDet(), np.zeros((1080, 1920, 3), np.uint8))) == 0)
+
+
 run_rasd_tests()
 run_rasd_rtsp_tests()
+run_hires_tests()
 run_p0_tests()
 run_p1_tests()
 run_wanted_tests()

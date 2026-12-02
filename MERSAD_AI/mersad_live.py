@@ -198,6 +198,7 @@ MIN_ENROLL_FACE_AREA = 2500  # minimum face box area (px^2, ~50x50) accepted for
 ENROLL_CONSISTENCY_MIN = 0.55  # minimum cosine similarity of each enrollment sample vs the first
 # P1: RTSP open/read timeouts (ms) for _open_camera; 0 means "let OpenCV decide".
 RTSP_TIMEOUT_MS = 8000
+FACE_DET_MAX_W = 960  # YuNet cost grows with pixels (4K ~580 ms, 1080p ~140 ms on 1 core); detect on <=960 px wide copy, map boxes back to full-res
 # P1: the FACE MATCH alert message. Dispatch to patrol is blocked for this message unless a human
 # confirmed the match (verified=true); see decide()/alert_info().
 FACE_MATCH_MSG = "FACE MATCH (demo watchlist)"
@@ -2824,6 +2825,26 @@ def _compute_reconnect_backoff(fail_count):
     return min(float(RECONNECT_MAX_SEC), float(raw_backoff))
 
 
+def detect_faces_scaled(det, frame, max_w=None):
+    """YuNet on a downscaled copy when the frame is wider than max_w (default FACE_DET_MAX_W);
+    returned boxes/landmarks are scaled back to full-res so alignCrop/recognition still use full pixels."""
+    max_w = int(max_w or FACE_DET_MAX_W)
+    H, W = frame.shape[:2]
+    if W <= max_w:
+        det.setInputSize((W, H))
+        _, fs = det.detect(frame)
+        return fs if fs is not None else []
+    k = max_w / float(W)
+    small = cv2.resize(frame, (max_w, max(16, int(round(H * k)))), interpolation=cv2.INTER_AREA)
+    det.setInputSize((small.shape[1], small.shape[0]))
+    _, fs = det.detect(small)
+    if fs is None:
+        return []
+    fs = np.array(fs, dtype=np.float32, copy=True)
+    fs[:, :14] /= k
+    return fs
+
+
 def _open_camera(src, timeout_ms=RTSP_TIMEOUT_MS):
     """Open a camera with FFmpeg/RTSP open+read timeouts when available (P1), so a dead RTSP
     stream fails fast instead of hanging the open call for minutes. Falls back to a plain open
@@ -3247,8 +3268,7 @@ def main():
                 try:
                     H, W = frame.shape[:2]
                     view = frame.copy()
-                    det.setInputSize((W, H))
-                    _, fs = det.detect(frame)
+                    fs = detect_faces_scaled(det, frame)
                     fs = fs if fs is not None else []
                     main_face, names, unmatched_face_boxes = None, [], []
                     face_entries = []

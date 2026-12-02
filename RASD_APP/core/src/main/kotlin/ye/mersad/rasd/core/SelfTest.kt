@@ -32,8 +32,20 @@ fun main(args: Array<String>) {
             for (n in nals) { if (H264.type(n) == 9) flush(); if (H264.type(n) != 7 && H264.type(n) != 8) cur.add(n) }
             flush()
             println("RTSP_SERVING $p aus=${aus.size}")
+            val fps = args.getOrNull(4)?.toInt() ?: 15
+            val logw = args.getOrNull(5)?.let { java.io.PrintWriter(java.io.BufferedWriter(java.io.FileWriter(it))) }
             var i = 0L
-            while (true) { val a = aus[(i % aus.size).toInt()]; srv.feed(a.first, i * 66_666L, a.second); i++; Thread.sleep(66) }
+            val t0 = System.nanoTime()
+            while (true) {
+                val a = aus[(i % aus.size).toInt()]
+                val due = t0 + i * 1_000_000_000L / fps
+                val wait = (due - System.nanoTime()) / 1_000_000
+                if (wait > 0) Thread.sleep(wait)
+                srv.feed(a.first, i * 1_000_000L / fps, a.second)
+                logw?.println("${i % aus.size}\t${System.currentTimeMillis()}")
+                if (i % 30L == 0L) logw?.flush()
+                i++
+            }
         }
         "pair" -> {
             val r = MersadLink.pair(args[1], args[2].toInt(), args[3], "اختبار", args[4].toInt(), args[5], args.getOrNull(6)?.toInt() ?: 0)

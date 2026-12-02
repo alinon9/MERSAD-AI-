@@ -28,3 +28,8 @@
 | `AUDIT_REPORT.md`, `TEST_REPORT.md`, `BUILD_REPORT.md`, `README_AR.md` | مُعدّل | مطابقة جميع أرقام الإصدارات وخطوات البناء ونتائج الاختبارات مع الكود الفعلي بنسبة 100%. |
 
 > ملاحظة تحديث (ديسمبر 2026): حزمة الاختبارات الحالية في `selftest.py` تضم **180 اختباراً** (بعد جولات P0/P1/P2 اللاحقة للجولة الخامسة)، وجميعها ناجحة. الأرقام أعلاه توثق الجولة الخامسة وقت كتابتها.
+
+## High-resolution RTSP check (2026-12-02)
+- Rasd RTSP H.264 served at 1080p15/30, 1440p30, 4K30 and read by Murssad's `_open_camera`. Simulation only, 1 CPU core, no real phone MediaCodec.
+- Receive: 1080p 15/30 fps and 1440p 30 fps arrive at full rate; 4K30 reaches ~23 fps (decode-bound).
+- Bottleneck: YuNet at full resolution (59 ms 720p, 137 ms 1080p, 242 ms 1440p, 584 ms 4K). Fix: `detect_faces_scaled` runs YuNet on a <=960 px wide copy (~32 ms at any resolution) and maps boxes back to full-res.
