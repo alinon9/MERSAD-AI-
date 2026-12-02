@@ -10,3 +10,6 @@ evidence_archive/
 *.log
 .measure_data/
 .mersad_rasd_cams.json
+*.db-shm
+*.db-wal
+*.ipclock

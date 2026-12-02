@@ -100,7 +100,7 @@ def main():
 
     n = len(pairs)
     print()
-    print(f"Measured on {n} of YOUR photos in {time.time() - t0:.0f}s (synthetic-free, real pipeline):")
+    print(f"Measured on {n} of YOUR photos in {time.time() - t0:.0f}s (real pipeline, no invented numbers):")
     print(f"  plate detected in image : {det_ok}/{n} ({100.0 * det_ok / n:.0f}%)")
     print(f"  full plate exact match  : {ocr_ok}/{n} ({100.0 * ocr_ok / n:.0f}%)")
     print(f"  digits correct          : {dig_ok}/{n} ({100.0 * dig_ok / n:.0f}%)")

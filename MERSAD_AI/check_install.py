@@ -29,7 +29,7 @@ SUPPORTED_PYTHON_MINORS = ((3, 10), (3, 11), (3, 12))
 PINNED_RUNTIME_SPECS = {
     "numpy": "1.26.4",
     "opencv-python": "4.11.0.86",
-    "Pillow": "10.4.0",
+    "Pillow": "11.3.0",
     "easyocr": "1.7.2",
     "ultralytics": "8.3.0",
     "openpyxl": "3.1.5",

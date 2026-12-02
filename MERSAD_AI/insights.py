@@ -17,6 +17,9 @@
 Results are investigative leads requiring human review; they are NOT legal proof."""
 import logging, math, random, time
 
+# Sightings that count as real history for learning. "sample" rows come ONLY from sample_data/load_sample_data.py
+# (an explicit, removable trial dataset); synthetic "demo" rows from the dashboard button stay excluded.
+
 log = logging.getLogger("mersad.insights")
 import pickle, threading
 import numpy as np
@@ -151,7 +154,7 @@ def _save_model():
     if not path or M.get("model") is None:
         return False
     payload = {
-        "format": 1, "type": M.get("type"), "model_type": M.get("model_type"),
+        "format": 1, "model": M.get("model"), "type": M.get("type"), "model_type": M.get("model_type"),
         "trained": M.get("trained"), "n": M.get("n"), "n_demo": M.get("n_demo"),
         "plate_n": dict(M.get("plate_n") or {}), "last": dict(M.get("last") or {}),
         "last_cam": dict(M.get("last_cam") or {}), "cams": dict(M.get("cams") or {}),
@@ -487,7 +490,7 @@ def _fetch_sightings(days=90):
         sess_expr = "COALESCE(session_id,'')" if "session_id" in cols else "''"
         raw = D["db"].execute(
             f"SELECT rowid, ts, cam, plate, vclass, conf, COALESCE(src,'live'), COALESCE(direction,''), {sess_expr} "
-            "FROM sightings WHERE ts IS NOT NULL AND ts > ? AND COALESCE(src,'live')='live' ORDER BY ts ASC, rowid ASC",
+            "FROM sightings WHERE ts IS NOT NULL AND ts > ? AND COALESCE(src,'live') IN ('live','sample') ORDER BY ts ASC, rowid ASC",
             (cutoff,)
         ).fetchall()
     rows = _valid_rows(raw)
@@ -592,7 +595,7 @@ def _train_locked():
         gap = ts - last[k_id] if k_id in last else 0.0
         X.append(feat(ts, cam, vc, tot[k_id], gap))
         last[k_id] = ts
-        if src == "live":
+        if src in ("live", "sample"):
             last_cam[k_id] = (rid, cam, ts, conf, sess)
         k = (lt(ts).tm_wday in OFF, lt(ts).tm_hour)
         hrs[k] = hrs.get(k, 0) + 1
@@ -659,7 +662,7 @@ def check_route(plate, cam, ts=None, conf=0.9, cur_id=0, session_id="", identity
             sess_col = "COALESCE(session_id,'')" if "session_id" in cols else "''"
             r = D["db"].execute(
                 f"SELECT rowid, cam, ts, conf, {sess_col} FROM sightings "
-                "WHERE plate=? AND COALESCE(src,'live')='live' AND ts<? AND rowid!=? "
+                "WHERE plate=? AND COALESCE(src,'live') IN ('live','sample') AND ts<? AND rowid!=? "
                 "ORDER BY ts DESC, rowid DESC LIMIT 1",
                 (k_id, ts, int(cur_id or 0))
             ).fetchone()
@@ -892,7 +895,7 @@ def forecast():
         rows = D["db"].execute(
             # P0: forecast is computed from live sightings only; demo history must not shape it.
             # P1: operator-dismissed sightings are excluded too.
-            "SELECT rowid, ts, cam, plate FROM sightings WHERE ts IS NOT NULL AND ts > ? AND COALESCE(src,'live')='live'", (now - 60 * 86400,)
+            "SELECT rowid, ts, cam, plate FROM sightings WHERE ts IS NOT NULL AND ts > ? AND COALESCE(src,'live') IN ('live','sample')", (now - 60 * 86400,)
         ).fetchall()
     rej_ids, rej_win = _rejected_sighting_keys()
     tss = [

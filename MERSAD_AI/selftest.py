@@ -2125,6 +2125,7 @@ def run_p1_tests():
         codes_db = {r[0]: r[1] for r in idb.execute("SELECT cam, code FROM camera_codes").fetchall()}
         check("P1-2", "camera_codes table holds the persisted camera->code map",
               codes_db == {"CAM1": 0, "CAM2": 1, "CAM3": 2}, codes_db)
+        ins_mod.M.update(model=None, n=0, cams={}, plate_n={}, last={})   # simulate a fresh process: nothing in memory
         ins_mod.init(idb, ilock, model_path=model_path)
         check("P1-2", "startup reloads the saved model (model + n + camera codes restored)",
               ins_mod.M.get("model") is not None and ins_mod.M.get("n") == 60
@@ -2451,6 +2452,41 @@ run_p0_tests()
 run_p1_tests()
 run_wanted_tests()
 m.db.close()
+# ---------- SAMPLE DATA pack (sample_data/): load, train, persist, clear ----------
+def sample_data_checks():
+    sd = os.path.join(SRC, "sample_data")
+    if not os.path.isdir(sd):
+        skip_check("SAMPLE", "sample_data folder not shipped in this build"); return
+    dd = tempfile.mkdtemp(prefix="mersad_sample_")
+    env = {k: v for k, v in os.environ.items() if k not in ("MERSAD_DATA_DIR", "TELEGRAM_TOKEN", "TELEGRAM_CHAT_ID", "TELEGRAM_PATROL_CHAT_ID", "TELEGRAM_API")}
+    run = lambda *a: subprocess.run([sys.executable, os.path.join(sd, "load_sample_data.py"), "--data-dir", dd, *a],
+                                    capture_output=True, text=True, timeout=240, env=env, cwd=SRC)
+    r = run()
+    out = r.stdout + r.stderr
+    check("SAMPLE", "loader imports 60 vehicles + 12 persons with no errors and loads sightings + feedback",
+          r.returncode == 0 and "vehicles: added=60" in out and "persons: added=12" in out and "sightings loaded: 1653" in out and "feedback rows recorded: 18" in out, out[-400:])
+    check("SAMPLE", "the learning model trains on the sample sightings (ok, IsolationForest/StatForest) and dismissed reads are excluded",
+          "'ok': True" in out and "'rejected': 14" in out, out[-300:])
+    pk = os.path.join(dd, "insight_model.pkl")
+    sdb = sqlite3.connect(os.path.join(dd, "mersad.db"))
+    st = dict(sdb.execute("SELECT plate, status FROM vehicles").fetchall())
+    check("SAMPLE", "wanted / stolen / watch vehicles landed with the right statuses",
+          sum(v == "wanted" for v in st.values()) == 4 and sum(v == "stolen" for v in st.values()) == 3 and sum(v == "watch" for v in st.values()) == 4, sorted(set(st.values())))
+    check("SAMPLE", "trained model file is saved and a fresh process reloads it (ready=True)", os.path.isfile(pk) and subprocess.run(
+        [sys.executable, "-c", "import sys; sys.path.insert(0, %r); import mersad_live as M; sys.exit(0 if M.INS.summary()['model']['ready'] else 3)" % SRC],
+        env={**env, "MERSAD_DATA_DIR": dd}, cwd=SRC, capture_output=True, timeout=120).returncode == 0)
+    r2 = run()
+    check("SAMPLE", "loading twice is refused (no duplicate sightings)", r2.returncode == 1 and "already loaded" in (r2.stdout + r2.stderr))
+    r3 = run("--clear")
+    n_left = sdb.execute("SELECT COUNT(*) FROM sightings WHERE src='sample'").fetchone()[0]
+    n_fb = sdb.execute("SELECT COUNT(*) FROM feedback WHERE who='sample'").fetchone()[0]
+    check("SAMPLE", "--clear removes the sample sightings and the sample feedback again", r3.returncode == 0 and n_left == 0 and n_fb == 0, (n_left, n_fb, r3.stdout[-200:]))
+    sdb.close()
+    shutil.rmtree(dd, ignore_errors=True)
+
+
+sample_data_checks()
+
 n_pass = sum(1 for _, _, st, _ in RESULTS if st == "PASS")
 n_skip = sum(1 for _, _, st, _ in RESULTS if st == "SKIP")
 n_fail = sum(1 for _, _, st, _ in RESULTS if st == "FAIL")
