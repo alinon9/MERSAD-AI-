@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b0f19">
+<title>مرصاد AI — لوحة العمليات</title>
+<style>
+:root{--ink:#0a1120;--pan:#111a2e;--pan2:#17233b;--ln:#223153;--tx:#e7edf8;--mu:#8696b3;--sig:#38d0e8;--amb:#f2b23a;--red:#ff5d6c;--grn:#35d39a;--r:10px;--ok:var(--grn);--wn:var(--amb);--er:var(--red);--ac:var(--sig);--bg:var(--ink);--cd:var(--pan);--cd2:var(--pan2);--bd:var(--ln)}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1100px 480px at 85% -12%,#12274d 0,transparent 62%),var(--ink);color:var(--tx);font:15px/1.65 "IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif}
+.app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}.col{min-width:0}
+aside{background:#080e1b;border-inline-end:1px solid var(--ln);padding:20px 14px;display:flex;flex-direction:column;gap:22px;position:sticky;top:0;height:100vh}
+.logo{display:flex;align-items:center;gap:11px;font-weight:700;font-size:1.3rem;line-height:1.2}.logo small{display:block;font-weight:400;font-size:.68rem;color:var(--mu);margin-top:2px}
+.sfoot{margin-top:auto;font-size:.72rem;color:var(--mu)}
+nav{display:flex;flex-direction:column;gap:4px}
+nav button{display:flex;gap:10px;align-items:center;background:none;border:0;border-inline-start:3px solid transparent;color:var(--mu);padding:10px 12px;border-radius:var(--r);font:inherit;cursor:pointer;text-align:start}
+nav button svg{width:20px;height:20px;flex:none}nav button:hover{color:var(--tx)}
+nav button.on{background:var(--pan2);color:var(--tx);border-inline-start-color:var(--sig)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 22px;border-bottom:1px solid var(--ln)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.ribbon{display:flex;gap:0;overflow-x:auto;border-bottom:1px solid var(--ln);background:#0c1527}
+.ribbon div{padding:10px 22px;border-inline-end:1px solid var(--ln);white-space:nowrap}.ribbon b{font:600 1.35rem "IBM Plex Mono",Consolas,monospace;display:block;line-height:1.2}.ribbon span{font-size:.75rem;color:var(--mu)}
+.ribbon .hot b{color:var(--red)}
+main{max-width:1200px;margin:0 auto;padding:18px 22px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--red);margin-inline-end:6px}.dot.on{background:var(--grn);box-shadow:0 0 0 4px #35d39a22}
+.notice{border-inline-start:3px solid var(--amb);background:#1d1b14;color:#e9c987;border-radius:0 var(--r) var(--r) 0;padding:7px 14px;font-size:.78rem;margin-bottom:16px}
+.g{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px}
+.c{background:var(--pan);border:1px solid var(--ln);border-radius:var(--r);padding:14px 16px;margin-bottom:16px;min-width:0}
+.c h2{font-size:.95rem;margin:0 0 10px;font-weight:600}
+.vid{position:relative;border-radius:8px;overflow:hidden;background:#000}
+#v{width:100%;display:block;min-height:180px}
+.hud{position:absolute;top:10px;inset-inline-start:12px;display:flex;gap:8px;align-items:center;font:600 .72rem "IBM Plex Mono",Consolas,monospace;background:#000a;padding:3px 10px;border-radius:99px;direction:ltr}
+.rec{width:8px;height:8px;border-radius:50%;background:var(--red);animation:blink 1.4s infinite}
+@keyframes blink{50%{opacity:.25}}
+button,.btn{font:inherit;font-size:.85rem;cursor:pointer;border:1px solid var(--ln);background:var(--pan2);color:var(--tx);border-radius:8px;padding:6px 14px;text-decoration:none;display:inline-block}
+button:hover,.btn:hover{border-color:var(--sig)}button:focus-visible,.btn:focus-within,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--sig);outline-offset:2px}
+button.ok{background:var(--grn);border-color:var(--grn);color:#052016;font-weight:700}button.er{color:var(--red)}button:disabled{opacity:.4;cursor:not-allowed}
+.plate{font:700 1.05em "IBM Plex Mono",Consolas,monospace;direction:ltr;display:inline-block;background:#f3eddc;color:#10151f;border:2px solid #10151f;outline:2px solid #f3eddc;border-radius:6px;padding:0 10px;letter-spacing:.14em;cursor:pointer}
+.al{background:var(--pan2);border-radius:var(--r);border-inline-start:5px solid var(--sig);padding:12px 14px;margin-bottom:12px}
+.al.hi{border-inline-start-color:var(--red);animation:glow 2.2s infinite}.al.mid{border-inline-start-color:var(--amb)}
+@keyframes glow{50%{box-shadow:0 0 0 1px var(--red),0 0 22px #ff5d6c40}}
+.al img{width:100%;max-height:150px;object-fit:cover;border-radius:6px;margin:8px 0}.al .t{font-weight:700;font-size:1.02rem}
+.bt{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.mu{color:var(--mu);font-size:.8rem}
+.fd{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--ln);font-size:.85rem}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.bar h2{margin:0;margin-inline-end:auto}
+input,select,textarea{font:inherit;font-size:.9rem;background:var(--ink);color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 10px}input[readonly]{opacity:.55}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:.86rem}
+th{color:var(--mu);font-weight:600;text-align:start;padding:9px 10px;white-space:nowrap;border-bottom:1px solid var(--ln);font-size:.78rem}
+td{padding:9px 10px;border-bottom:1px solid #1a2744;white-space:nowrap}tr:hover td{background:#14203a}
+.act{display:flex;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:1px 11px;border-radius:99px;font-size:.75rem;border:1px solid var(--ln);background:var(--pan)}
+.chip.ok{color:var(--grn);border-color:#35d39a66}.chip.wn{color:var(--amb);border-color:#f2b23a66}.chip.er{color:var(--red);border-color:#ff5d6c66}.chip.mu{color:var(--mu)}
+dialog{background:var(--pan);color:var(--tx);border:1px solid var(--ln);border-radius:14px;width:min(520px,94vw);padding:18px}dialog::backdrop{background:#000b}
+dialog label{display:block;margin-bottom:10px;font-size:.85rem;color:var(--mu)}
+dialog label input:not([type=checkbox]),dialog select,dialog textarea{display:block;width:100%;margin-top:3px}
+#toast{position:fixed;bottom:84px;inset-inline:16px;max-width:430px;margin-inline:auto;background:var(--pan2);border:1px solid var(--sig);border-radius:10px;padding:9px 16px;display:none;z-index:30;text-align:center}
+ul{margin:4px 0;padding-inline-start:18px}
+@media(max-width:820px){.app{grid-template-columns:1fr}aside{position:fixed;inset:auto 0 0 0;height:auto;flex-direction:row;z-index:20;padding:6px;border-top:1px solid var(--ln);border-inline-end:0}
+.logo,.sfoot{display:none}nav{flex-direction:row;width:100%;justify-content:space-around}nav button{flex-direction:column;gap:2px;font-size:.68rem;padding:6px 8px;border-inline-start:0}
+.g{grid-template-columns:1fr}main{padding:14px 12px 90px}.top{padding:10px 12px}.ribbon div{padding:8px 14px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app"><aside><div class="logo"><svg width="38" height="38" viewBox="0 0 40 40" fill="none"><path d="M20 3l14 8v18l-14 8L6 29V11z" stroke="#38d0e8" stroke-width="2"/><circle cx="20" cy="20" r="6" stroke="#e7edf8" stroke-width="2"/><circle cx="20" cy="20" r="2" fill="#38d0e8"/><path d="M20 20L30 12" stroke="#38d0e8" stroke-width="2" stroke-linecap="round"/></svg><div>مرصاد AI<small>مركز الرصد والتحليل</small></div></div><nav id="nav"><button data-t="ops" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-6"/></svg>العمليات</button><button data-t="vehicles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16l1.5-5a2 2 0 012-1.5h7a2 2 0 012 1.5L19 16M4 16h16v3H4zM7 19v1.5M17 19v1.5"/></svg>سجل المركبات</button><button data-t="persons"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>سجل الأشخاص</button><button data-t="insights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>التحليل والتعلّم</button><button data-t="links"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1.5 1.5"/><path d="M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7L12.5 19"/></svg>ربط الوجوه باللوحات</button><button data-t="quarantine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M5.5 5.5l13 13"/></svg>المحجورون</button></nav><div class="sfoot">المعرض الوطني الثالث للشباب للاختراع والإبداع 2026<br>جامعة عدن · نموذج أولي</div></aside><div class="col"><header class="top"><div class="chips" id="chips"></div><div><span id="st" class="dot"></span><button id="snd">تفعيل الصوت</button></div></header><div class="ribbon" id="rb"></div><main>
+<div class="notice">بيانات تجريبية فقط. لا تُدخل بيانات أشخاص حقيقيين دون موافقتهم الصريحة وتصريح قانوني. وجوه العابرين غير المطابقة في صور الأدلة تُطمس تلقائياً، والقرار النهائي دائماً للضابط البشري.</div>
+
+<section id="t-ops">
+<div class="g">
+<div>
+<div class="c"><div class="bar"><h2>البث المباشر</h2><div id="cam-sw" class="bt" style="margin:0"></div></div><div class="vid"><img id="v" alt="live"><div class="hud"><span class="rec" id="rec-dot"></span><span id="live-lbl">LIVE</span><span id="hcam"></span></div></div></div>
+<div class="c"><h2>آخر عمليات الرصد</h2><div id="fd"><p class="mu">بانتظار الرصد...</p></div></div>
+</div>
+<div>
+<div class="c"><h2>تنبيهات بانتظار القرار</h2><div id="al"></div></div>
+<div class="c" id="fdisp-box"><h2>توجيهات لم تصل للدوريات</h2><div id="fdisp"><p class="mu">لا توجد توجيهات معلّقة أو فاشلة.</p></div></div>
+<div class="c" id="fops-box"><div class="bar"><h2>تنبيهات غرفة العمليات الفاشلة</h2><button class="ok" onclick="retryOpsAlerts()">إعادة الإرسال الآن</button></div><div id="fops"><p class="mu">لا توجد تنبيهات فاشلة لغرفة العمليات.</p></div><p class="mu">تنبيهات لم يصل إشعارها إلى غرفة العمليات عبر تيليجرام (فشل الإرسال أو نتيجة غير محسومة أو تيليجرام غير مضبوط). زر الإعادة يرسل كل الفاشلة من جديد؛ ويُحدَّث العدد في الشريط العلوي تلقائياً.</p></div>
+<div class="c"><h2>الوجوه الآن</h2><div id="fc" class="mu">—</div></div>
+<div class="c"><h2>سجل التدقيق وسلامة الأدلة (SHA-256)</h2><button id="vf">التحقق من السلسلة والأدلة</button><p id="vr" style="font-weight:700"></p></div>
+</div>
+</div>
+</section>
+<section id="t-vehicles" hidden></section>
+<section id="t-persons" hidden></section>
+<section id="t-insights" hidden>
+<div class="c"><div class="bar"><h2>حالة نموذج التعلّم</h2><button onclick="insAct('train')">إعادة التدريب</button><button class="ok" onclick="insAct('seed')">توليد تاريخ تجريبي (30 يوماً)</button><button class="er" onclick="insAct('clear')">حذف البيانات التجريبية</button></div>
+<div id="ins-st" class="mu">...</div><p class="mu">النموذج يتعلّم عادات الحركة (الساعة، نوع اليوم، الكاميرا، نوع المركبة، تكرار اللوحة، والمسارات بين الكاميرات) ثم ينبّه عند أي رصد مختلف عنها أو اشتباه تعارض مكاني-زماني. نتائجه مؤشرات مساعدة للمحقق وليست إثباتاً قانونياً قاطعاً.</p></div>
+<div class="c"><h2>توقّع حركة المرور خلال 24 ساعة القادمة (تحليل الأنماط والاتجاهات)</h2><div id="ins-fc"></div><div id="ins-pk" class="mu"></div></div>
+<div class="c"><div class="bar"><h2>تتبع المسارات والاتجاهات عبر الكاميرات</h2><input id="path-q" placeholder="أدخل رقم اللوحة الكامل أو الأرقام..." onkeydown="if(event.key==='Enter')tracePlate()"><button class="ok" onclick="tracePlate()">تتبع المسار</button></div>
+<div id="path-res" style="margin-bottom:12px"></div>
+<div class="g"><div><h2 style="font-size:.88rem;color:var(--mu)">أبرز محاور واتجاهات الحركة بين الكاميرات</h2><div class="tw" id="ins-cor"></div></div>
+<div><h2 style="font-size:.88rem;color:var(--mu)">أحدث مسارات المركبات المرصودة</h2><div class="tw" id="ins-pt"></div></div></div></div>
+<div class="c"><h2>أبرز الحالات الشاذة والاشتباهات المكتشفة (تتطلب مراجعة بشرية)</h2><div class="tw" id="ins-an"></div></div>
+</section>
+<section id="t-links" hidden>
+<div class="c"><div class="bar"><h2>ربط الوجوه باللوحات</h2>
+<input id="links-q" placeholder="بحث برقم اللوحة أو اسم الشخص..." oninput="drawLinks()">
+<button class="ok" onclick="loadLinks()">تحديث</button></div>
+<p class="mu">كل ربط مسجَّل بين وجه مطابق ولوحة مرصودة من نفس الكاميرا خلال 10 ثوانٍ. اضغط على اللوحة لتتبع مسارها، وعلى اسم الشخص لعرض سجله.</p>
+<div class="tw" id="links-tb"><p class="mu">جارٍ التحميل...</p></div></div>
+<div class="c"><div class="bar"><h2>روابط دائمة شخص↔لوحة</h2></div>
+<p class="mu">ارتباط دائم يدوي: عند رصد لوحة مرتبطة بشخص مطلوب، يُرسل تنبيه «مركبة شخص مطلوب» إلى غرفة العمليات عبر تيليجرام — حتى لو لم يظهر وجه الشخص أمام الكاميرا لحظة مرور المركبة. يختلف عن الروابط اللحظية أعلاه (وجه ولوحة شوهدا معاً في نفس اللحظة).</p>
+<div class="bar"><select id="ppl-person"><option value="">اختر الشخص...</option></select><input id="ppl-plate" placeholder="رقم اللوحة (مثال: 12345)"><input id="ppl-note" placeholder="ملاحظة (اختياري)"><button class="ok" onclick="addPersistentLink()">+ ربط دائم</button></div>
+<div class="tw" id="ppl-tb"><p class="mu">جارٍ التحميل...</p></div></div>
+</section>
+<section id="t-quarantine" hidden>
+<div class="c"><div class="bar"><h2>الوجوه المحجورة</h2><button class="ok" onclick="loadQuarantine()">تحديث</button></div>
+<p class="mu">وجوه رُفضت عيّناتها عند التسجيل وحُجرت حتى يراجعها المشغّل. إلغاء الحجر يتيح إعادة تسجيل الوجه للشخص نفسه.</p>
+<div class="tw" id="q-tb"><p class="mu">جارٍ التحميل...</p></div></div>
+</section>
+</main></div></div>
+
+<dialog id="dlg"><h2 id="dlg-t" style="margin-top:0"></h2>
+<form id="dlg-f" onsubmit="return false"></form>
+<p id="dlg-e" style="color:var(--er)"></p>
+<div class="bt"><button class="ok" onclick="saveForm()">حفظ</button><button onclick="$('#dlg').close()">إلغاء</button></div></dialog>
+<div id="toast"></div>
+
+<script>
+const K=new URLSearchParams(location.search).get("k")||"",Q=K?"?k="+encodeURIComponent(K):"";
+const qSep=u=>Q?(u.includes("?")?u+"&"+Q.slice(1):u+Q):u;
+const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const AR={"NEW PLATE (first sighting)":"لوحة غير مسجّلة (أول رصد)","UNUSUAL HOUR (learned pattern)":"ساعة غير معتادة (نمط متعلَّم)","TRUCK IN RESTRICTED HOURS":"شاحنة في ساعات المنع","FACE MATCH (demo watchlist)":"تطابق وجه محتمل (قائمة تجريبية) — يتطلب تحققاً بشرياً","VEHICLE: WANTED":"مركبة مطلوبة","WANTED PERSON VEHICLE":"مركبة شخص مطلوب","VEHICLE: STOLEN":"مركبة مسروقة","POSSIBLE MATCH (visual check)":"تطابق محتمل — تحقق بصري (أحرف متعارضة/ملتبسة أو مسافة تحرير)","ANOMALY (learned pattern)":"شذوذ مكتشف بالتعلّم الآلي","ROUTE ANOMALY (impossible transit)":"اشتباه تعارض مسار مكاني-زماني معاير (يتطلب مراجعة)","ROUTE NOTICE (uncalibrated)":"ملاحظة مسار للعلم (حد افتراضي غير معاير)","VEHICLE: EXPIRED":"ترخيص منتهي","VEHICLE: WATCH":"مركبة تحت المراقبة"};
+const VT={car:"سيارة",truck:"شاحنة",bus:"حافلة",motorcycle:"دراجة نارية",other:"أخرى"};
+const VS={normal:["عادية","ok"],watch:["مراقبة","wn"],wanted:["مطلوبة","er"],stolen:["مسروقة","er"],expired:["منتهية الترخيص","wn"]};
+const PS={normal:["عادي","ok"],watch:["مراقبة تجريبية","wn"],wanted:["مطلوب","er"]};
+const NO_DISP=["ROUTE NOTICE (uncalibrated)","POSSIBLE MATCH (visual check)"];
+const lab=M=>Object.fromEntries(Object.entries(M).map(([k,v])=>[k,v[0]]));
+const chip=(M,v)=>`<span class="chip ${(M[v]||[0,"mu"])[1]}">${esc((M[v]||[v])[0])}</span>`;
+let al=[],fdisp=[],fd=[],snd=null,CUR=null,CUR_CAM="",DATA={vehicles:[],persons:[]};
+const post=(u,b)=>fetch(qSep(u),{method:"POST",body:JSON.stringify(b)}).then(r=>r.json());
+function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display="none",4000)}
+
+/* ---------- registry config ---------- */
+const CFG={
+vehicles:{title:"سجل المركبات",key:"plate",save:"/api/vehicle",del:"/api/vehicle/delete",
+ hint:"المفتاح القياسي هو «الأحرف/المحافظة-الأرقام» (أو الأرقام عند عدم وجود محافظة). المطابقة الكاملة ترفع تنبيهاً مباشراً، وتعارض الأحرف يرفع «تطابق محتمل — تحقق بصري».",
+ cols:[["plate","رقم اللوحة",v=>plate(v)],["governorate","المحافظة"],["model","السيارة"],["color","اللون"],["vtype","النوع",v=>esc(VT[v]||v)],["owner","المالك"],["status","الحالة",v=>chip(VS,v)]],
+ fields:[["plate","رقم اللوحة","text"],["governorate","المحافظة","text"],["model","اسم السيارة (الطراز)","text"],["color","اللون","text"],["vtype","النوع","select",VT],["owner","اسم المالك","text"],["status","الحالة","select",lab(VS)],["notes","ملاحظات","area"]]},
+persons:{title:"سجل الأشخاص",key:"name",save:"/api/person",del:"/api/person/delete",
+ hint:"الصور والبصمة الوجهية لا تُستورد من ملفات. يُسجَّل وجه الشخص مباشرة من الكاميرا ويرتبط بمعرّفه الداخلي المستقل (person_id) وموافقته الشخصية. إلغاء الموافقة أو حذف الشخص يمحو عيّنات وجهه هو فقط.",
+ cols:[["name","الاسم",v=>"<b>"+esc(v)+"</b>"],["ref","الرقم المرجعي"],["category","الفئة"],["status","الحالة",v=>chip(PS,v)],["consent","الموافقة",v=>v?'<span class="chip ok">نعم</span>':'<span class="chip er">لا</span>'],["face_samples","الوجه",v=>v?'<span class="chip ok">مسجّل ('+v+')</span>':'<span class="chip mu">غير مسجّل</span>']],
+ extra:(r,i)=>`<button data-a="face" data-id="${r.id||""}" data-r="${esc(r.ref||"")}" data-n="${esc(r.name)}" ${r.consent?"":"disabled title='لا توجد موافقة'"}>تسجيل الوجه</button>${r.status=="wanted"?`<button class="er" data-a="wanted" data-k="persons" data-i="${i}">إلغاء المطلوب</button>`:`<button data-a="wanted" data-k="persons" data-i="${i}">تعيين مطلوب</button>`}`,
+ fields:[["name","الاسم","text"],["ref","الرقم المرجعي (لتمييز الأسماء المتشابهة)","text"],["category","الفئة (متطوع، موظف...)","text"],["status","الحالة","select",lab(PS)],["consent","أقرّ بأن صاحب الاسم وافق صراحةً على تسجيله لغرض العرض","check"],["notes","ملاحظات","area"]]}};
+
+function buildReg(kind){const C=CFG[kind];
+ $("#t-"+kind).innerHTML=`<div class="c"><div class="bar"><h2>${C.title}</h2>
+ <input id="q-${kind}" placeholder="بحث..." oninput="load('${kind}')">
+ <button class="ok" onclick="openForm('${kind}')">+ إضافة يدوي</button>
+ <label class="btn">استيراد Excel / CSV<input type="file" hidden accept=".xlsx,.xlsm,.csv" onchange="doImport('${kind}',this.files[0]);this.value=''"></label>
+ <a class="btn" href="${qSep('/api/template?kind='+kind)}">تحميل القالب</a></div>
+ <p class="mu">${C.hint}</p><div id="rep-${kind}" class="mu"></div><div class="tw" id="tb-${kind}"></div></div>`;load(kind)}
+async function load(kind){const q=$("#q-"+kind)?.value||"";
+ DATA[kind]=await(await fetch(qSep(`/api/list?kind=${kind}&q=${encodeURIComponent(q)}`))).json();drawTable(kind)}
+function drawTable(kind){const C=CFG[kind],rows=DATA[kind];
+ $("#tb-"+kind).innerHTML=`<table><thead><tr>${C.cols.map(c=>`<th>${c[1]}</th>`).join("")}<th></th></tr></thead><tbody>${
+ rows.map((r,i)=>`<tr>${C.cols.map(c=>`<td>${c[2]?c[2](r[c[0]],r):esc(r[c[0]])}</td>`).join("")}<td><div class="act">${C.extra?C.extra(r,i):""}<button data-a="edit" data-k="${kind}" data-i="${i}">تعديل</button><button class="er" data-a="del" data-k="${kind}" data-i="${i}">حذف</button></div></td></tr>`).join("")
+ ||`<tr><td colspan="9" class="mu">لا توجد سجلات. أضف يدوياً أو استورد ملف Excel.</td></tr>`}</tbody></table>`}
+document.addEventListener("click",async e=>{
+ const pl=e.target.closest(".plate[data-p]");
+ if(pl){const p=pl.dataset.p;document.querySelector("button[data-t=insights]")?.click();setTimeout(()=>tracePlate(p),120);return}
+ const cbtn=e.target.closest("button[data-cam]");
+ if(cbtn){switchCam(cbtn.dataset.cam);return}
+ const b=e.target.closest("button[data-a]");if(!b)return;const a=b.dataset.a,k=b.dataset.k,i=b.dataset.i;
+ if(a=="edit")openForm(k,+i);
+ else if(a=="wanted"){const r=DATA[k][+i];const ns=r.status=="wanted"?"normal":"wanted";
+  const rr=await post(CFG[k].save,{...r,status:ns});
+  if(rr.ok){toast(ns=="wanted"?"تم تعيين الشخص مطلوباً":"تم إلغاء حالة المطلوب");load(k)}
+  else toast(rr.error||"تعذّر تغيير الحالة")}
+ else if(a=="del"){const r=DATA[k][+i];if(confirm("حذف هذا السجل نهائياً؟"+(k=="persons"?"\nسيُمحى معه أي وجه مسجّل لهذا الشخص فقط.":""))){const delKey=k=="persons"&&r.id?"id:"+r.id:r[CFG[k].key];await post(CFG[k].del,{key:delKey});load(k)}}
+ else if(a=="face"){const r=await post("/api/enroll",{id:b.dataset.id||undefined,ref:b.dataset.r||"",name:b.dataset.n});toast(r.ok?"انظر إلى الكاميرا وحرّك رأسك قليلاً...":(r.error||"تعذّر البدء"))}});
+function openForm(kind,i){const C=CFG[kind],r=i==null?{}:DATA[kind][i];CUR={kind,id:r.id||null};$("#dlg-e").textContent="";
+ $("#dlg-t").textContent=(i==null?"إضافة — ":"تعديل — ")+C.title;
+ $("#dlg-f").innerHTML=C.fields.map(([k,l,t,o])=>{const v=r[k]??(t=="select"?Object.keys(o)[0]:""),ro=(i!=null&&k==C.key)?"readonly":"";
+ const f=t=="select"?`<select name="${k}">${Object.entries(o).map(([a,b])=>`<option value="${a}" ${a==v?"selected":""}>${esc(b)}</option>`).join("")}</select>`
+  :t=="area"?`<textarea name="${k}" rows="2">${esc(v)}</textarea>`:t=="check"?`<input type="checkbox" name="${k}" ${v?"checked":""}>`:`<input name="${k}" value="${esc(v)}" ${ro}>`;
+ return t=="check"?`<label>${f} ${esc(l)}</label>`:`<label>${esc(l)}${f}</label>`}).join("");$("#dlg").showModal()}
+async function saveForm(){const d={};if(CUR&&CUR.id)d.id=CUR.id;[...$("#dlg-f").elements].forEach(e=>d[e.name]=e.type=="checkbox"?e.checked:e.value);
+ const r=await post(CFG[CUR.kind].save,d);if(r.ok){$("#dlg").close();load(CUR.kind);toast("تم الحفظ")}else $("#dlg-e").textContent=r.error||"تعذّر الحفظ"}
+async function doImport(kind,file){if(!file)return;const rep=$("#rep-"+kind);rep.textContent="جارٍ الاستيراد...";
+ const r=await(await fetch(qSep(`/api/import?kind=${kind}`),{method:"POST",headers:{"X-Filename":encodeURIComponent(file.name)},body:file})).json();
+ const wHtml=(r.warnings&&r.warnings.length)?`<div style="color:var(--wn)">تنبيهات الاستيراد:<ul>${r.warnings.map(x=>"<li>"+esc(x)+"</li>").join("")}</ul></div>`:"";
+ rep.innerHTML=r.ok?`<b style="color:var(--ok)">تم الاستيراد:</b> أُضيف ${r.added} · حُدّث ${r.updated} · تخطّي ${r.skipped}${r.errors.length?"<ul>"+r.errors.map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul>":""}${wHtml}`
+  :`<b style="color:var(--er)">${esc(r.error||"فشل الاستيراد")}</b>`;if(r.ok)load(kind)}
+
+/* ---------- operations ---------- */
+function switchCam(c){CUR_CAM=c||"";$("#v").src=qSep("/stream.mjpg"+(CUR_CAM?"?cam="+encodeURIComponent(CUR_CAM):""))}
+switchCam("");
+function beep(){if(!snd)return;const o=snd.createOscillator();o.connect(snd.destination);o.frequency.value=880;o.start();o.stop(snd.currentTime+.25)}
+$("#snd").onclick=()=>{snd=new(window.AudioContext||window.webkitAudioContext)();$("#snd").textContent="الصوت مفعّل";beep()};
+function drawAl(){
+ $("#al").innerHTML=al.map(a=>{const noDisp=a.info_only||NO_DISP.includes(a.msg);
+  const isFace=a.msg.startsWith("FACE");
+  return `<div class="al ${sev(a.msg)}"><div class="t">${esc(AR[a.msg]||a.msg)} ${a.repeat_count>1?`<span class="chip wn">تكرر الرصد ${+a.repeat_count} مرة</span>`:""}</div><img src="${qSep('/evidence/'+encodeURIComponent(a.img))}" alt="">
+  <div>${a.msg.startsWith("FACE")?esc(a.subject):plate(a.subject)}</div><div class="mu">${esc(a.detail||"")}</div><div class="mu">${esc(a.cam)} · ${esc(a.ts)}</div>
+  <div class="bt">${noDisp?"":`${isFace?`<label class="mu"><input type="checkbox" id="vf-${+a.id}"> تحققت من الهوية بنفسي</label><button class="ok" onclick="dec(${+a.id},'confirm',document.getElementById('vf-${+a.id}').checked)">تأكيد وتوجيه الدورية</button>`:`<button class="ok" onclick="dec(${+a.id},'confirm')">تأكيد وتوجيه الدورية</button>`}`}<button onclick="dec(${+a.id},'ack')">تسجيل فقط</button><button onclick="dec(${+a.id},'dismiss')">تجاهل (تحقق خاطئ)</button></div></div>`}).join("")
+ ||'<p class="mu">لا توجد تنبيهات معلّقة. النظام لا يتخذ أي إجراء قسري بمفرده.</p>';
+ document.title=(al.length?"("+al.length+") ":"")+"مرصاد AI";drawFailedOps()}
+function drawFdisp(){
+ $("#fdisp").innerHTML=fdisp.map(f=>{
+  const stLbl=f.dispatch_status=="in_flight"||f.dispatch_status=="pending"?"قيد المحاولة...":f.dispatch_status=="uncertain"?"نتيجة غير محسومة (مهلة شبكة)":"فشل الإرسال ("+f.attempts+" محاولات)";
+  return `<div class="al mid"><div class="t">⚠️ توجيه لم يصل (#${+f.id}) — ${esc(AR[f.msg]||f.msg)}</div>
+  <div>${f.msg.startsWith("FACE")?esc(f.subject):plate(f.subject)} · <span class="chip ${f.dispatch_status=='in_flight'||f.dispatch_status=='pending'||f.dispatch_status=='uncertain'?'wn':'er'}">${esc(stLbl)}</span></div>
+  <div class="mu">${esc(f.last_error||"")} · ${esc(f.cam)} · ${esc(f.ts)}</div>
+  <div class="bt"><button class="ok" onclick="retryDisp(${+f.id})">إعادة الإرسال للدورية الآن</button></div></div>`}).join("")
+ ||'<p class="mu">لا توجد توجيهات معلّقة أو فاشلة.</p>'}
+function drawFd(){$("#fd").innerHTML=fd.map(s=>`<div class="fd"><span>${esc(s.ts)} · ${plate(s.plate)} · ${esc(VT[s.vclass]||"—")} ${s.model?"· "+esc(s.model):""} ${s.match_note&&s.match_note!="مطابقة كاملة"?"· <span class='chip wn'>"+esc(s.match_note)+"</span>":""} · ${esc(s.cam)}${s.direction?" · <span class='mu'>"+esc(s.direction)+"</span>":""}</span><span>${s.status&&s.status!="normal"?chip(VS,s.status):""} <span class="mu">ثقة ${Math.round(s.conf*100)}%</span></span></div>`).join("")}
+async function dec(id,action,verified){
+ if(action=="confirm"){const a=al.find(x=>+x.id==+id);
+  if(a&&a.msg.startsWith("FACE")&&!verified){toast("تحقق من هوية الشخص أولاً — ضع علامة «تحققت من الهوية» قبل التأكيد");return}}
+ const r=await post("/api/decision",{id,action,verified:!!verified});
+ if(r.ok)toast(action=="confirm"?"تم اعتماد القرار — قيد إرسال التوجيه إلى الدوريات...":"تم تنفيذ القرار");
+ else toast(r.error||"تعذّر تنفيذ القرار أو غير متاح لهذا النوع من التنبيهات");
+}
+async function retryDisp(id){
+ toast("جارٍ طلب إعادة إرسال التوجيه...");
+ const r=await post("/api/retry_dispatch",{id});
+ if(r.dispatch_status=="sent")toast("تم إيصال التوجيه إلى الدوريات");
+ else if(r.error)toast(r.error);
+ else toast("المحاولة قيد التنفيذ أو مجدولة للإعادة التلقائية");
+}
+
+/* ---------- face-plate links, failed ops alerts, quarantine ---------- */
+let links=[],quar=[],opsRetrying=new Set();
+const OPS_FAIL_ST=["failed","uncertain","not_configured"];
+const OPS_FAIL_LBL={failed:"فشل الإرسال",uncertain:"نتيجة غير محسومة",not_configured:"تيليجرام غير مضبوط"};
+function drawFailedOps(){
+ const failed=al.filter(a=>OPS_FAIL_ST.includes(a.notify_status));
+ $("#fops").innerHTML=failed.map(a=>{
+  const retrying=opsRetrying.has(+a.id);
+  return `<div class="al mid"><div class="t">${esc(AR[a.msg]||a.msg)}</div>
+  <div>${a.msg.startsWith("FACE")?esc(a.subject):plate(a.subject)} · <span class="chip ${retrying?"wn":"er"}">${retrying?"قيد إعادة الإرسال...":esc(OPS_FAIL_LBL[a.notify_status]||"فشل الإرسال")}</span></div>
+  <div class="mu">${esc(a.cam)} · ${esc(a.ts)}</div></div>`}).join("")
+ ||'<p class="mu">لا توجد تنبيهات فاشلة لغرفة العمليات.</p>'}
+async function retryOpsAlerts(){
+ const r=await post("/api/retry_ops_alerts",{});
+ if(!r.ok){toast(r.error||"تعذّرت إعادة الإرسال");return}
+ const ids=r.retried||[];
+ ids.forEach(id=>{opsRetrying.add(+id);setTimeout(()=>{opsRetrying.delete(+id);drawFailedOps()},30000)});
+ toast(ids.length?`تم طلب إعادة إرسال ${ids.length} تنبيهاً إلى غرفة العمليات`:"لا توجد تنبيهات فاشلة بانتظار الإعادة");
+ drawFailedOps();loadStats()}
+async function loadLinks(){
+ const r=await post("/api/face_plate_links",{limit:100});
+ if(!r.ok){$("#links-tb").innerHTML=`<p class="mu">${esc(r.error||"تعذّر تحميل الروابط")}</p>`;return}
+ links=r.links||[];drawLinks()}
+function drawLinks(){
+ const q=($("#links-q")?.value||"").trim();
+ const rows=links.filter(l=>!q||(l.plate||"").includes(q)||(l.name||"").includes(q));
+ $("#links-tb").innerHTML=rows.length?`<table><thead><tr><th>الوقت</th><th>اللوحة</th><th>الشخص</th><th>الكاميرا</th><th>درجة التطابق</th><th>رقم الرصد</th></tr></thead><tbody>${
+  rows.map(l=>`<tr><td>${l.ts?fmt(l.ts):"—"}</td><td>${l.plate?plate(l.plate):"—"}</td><td>${l.name?`<button data-person="${esc(l.name)}" onclick="showPerson(this)">${esc(l.name)}</button>`:"—"}${l.ref?` <span class="mu">${esc(l.ref)}</span>`:""}</td><td>${esc(l.cam||"—")}</td><td>${l.face_score!=null?Math.round(l.face_score*100)+"%":"—"}</td><td>${l.sighting_id||"—"}</td></tr>`).join("")}</tbody></table>`
+ :'<p class="mu">لا توجد روابط مسجلة بعد. تُنشأ الروابط تلقائياً عند مطابقة وجه بعد رصد لوحة من نفس الكاميرا.</p>'}
+function showPerson(btn){const name=btn.dataset.person||"";document.querySelector('button[data-t="persons"]')?.click();setTimeout(()=>{const q=$("#q-persons");if(q){q.value=name;load("persons")}},150)}
+let ppl=[];
+async function loadPersistentLinks(){
+ const prs=await(await fetch(qSep("/api/list?kind=persons&q="))).json().catch(()=>[]);
+ const sel=$("#ppl-person");
+ if(sel)sel.innerHTML='<option value="">اختر الشخص...</option>'+(prs||[]).map(p=>`<option value="${p.id}">${esc(p.name)}${p.ref?` (${esc(p.ref)})`:""} — ${esc((PS[p.status]||[p.status])[0])}</option>`).join("");
+ const r=await post("/api/person_plate_links",{action:"list"});
+ if(!r.ok){$("#ppl-tb").innerHTML=`<p class="mu">${esc(r.error||"تعذّر تحميل الروابط الدائمة")}</p>`;return}
+ ppl=r.links||[];drawPersistentLinks()}
+function drawPersistentLinks(){
+ $("#ppl-tb").innerHTML=ppl.length?`<table><thead><tr><th>الشخص</th><th>اللوحة</th><th>الحالة</th><th>ملاحظة</th><th>أُنشئ</th><th></th></tr></thead><tbody>${
+  ppl.map(l=>`<tr><td><b>${esc(l.name||"—")}</b>${l.ref?` <span class="mu">${esc(l.ref)}</span>`:""}</td><td>${l.plate?plate(l.plate):"—"}</td><td>${chip(PS,l.status)}</td><td style="white-space:normal">${esc(l.note||"—")}</td><td>${l.created_ts?fmt(l.created_ts):"—"}</td><td><button class="er" onclick="deletePersistentLink(${+l.id})">حذف</button></td></tr>`).join("")}</tbody></table>`
+ :'<p class="mu">لا توجد روابط دائمة بعد. اختر شخصاً وأدخل رقم لوحته لربطهما بشكل دائم.</p>'}
+async function addPersistentLink(){
+ const pid=$("#ppl-person")?.value,plate=($("#ppl-plate")?.value||"").trim(),note=($("#ppl-note")?.value||"").trim();
+ if(!pid){toast("اختر الشخص أولاً");return}
+ if(!plate){toast("أدخل رقم اللوحة");return}
+ const r=await post("/api/person_plate_links",{action:"create",person_id:+pid,plate,note});
+ if(r.ok){toast(r.action=="exists"?"هذا الربط موجود أصلاً":"تم إنشاء الربط الدائم");if($("#ppl-plate"))$("#ppl-plate").value="";if($("#ppl-note"))$("#ppl-note").value="";loadPersistentLinks()}
+ else toast(r.error||"تعذّر إنشاء الربط")}
+async function deletePersistentLink(id){
+ if(!confirm("حذف هذا الربط الدائم نهائياً؟"))return;
+ const r=await post("/api/person_plate_links",{action:"delete",id});
+ toast(r.ok?"تم حذف الربط":(r.error||"تعذّر حذف الربط"));
+ if(r.ok)loadPersistentLinks()}
+async function loadQuarantine(){
+ const r=await post("/api/quarantined",{});
+ if(!r.ok){$("#q-tb").innerHTML=`<p class="mu">${esc(r.error||"تعذّر تحميل المحجورين")}</p>`;return}
+ quar=r.quarantined||[];drawQuarantine()}
+function drawQuarantine(){
+ $("#q-tb").innerHTML=quar.length?`<table><thead><tr><th>الشخص</th><th>الرقم المرجعي</th><th>سبب الحجر</th><th>عيّنات محجورة</th><th></th></tr></thead><tbody>${
+  quar.map(x=>`<tr><td><b>${esc(x.name||"—")}</b></td><td>${esc(x.ref||"—")}</td><td style="white-space:normal">${esc(x.reason||"—")}</td><td>${x.samples||0}</td><td><button class="ok" onclick="unquarantine(${+x.person_id})">إلغاء الحجر</button></td></tr>`).join("")}</tbody></table>`
+ :'<p class="mu">لا توجد وجوه محجورة.</p>'}
+async function unquarantine(pid){
+ if(!confirm("إلغاء حجر هذا الشخص؟ سيصبح وجهه قابلاً لإعادة التسجيل."))return;
+ const r=await post("/api/unquarantine",{person_id:pid});
+ toast(r.ok?"تم إلغاء الحجر":(r.error||"تعذّر إلغاء الحجر"));
+ if(r.ok)loadQuarantine()}
+const es=new EventSource(qSep("/events"));
+es.onopen=()=>$("#st").className="dot on";es.onerror=()=>$("#st").className="dot";
+es.onmessage=e=>{const m=JSON.parse(e.data);
+ if(m.type=="init"){al=m.alerts||[];fdisp=m.failed_dispatches||[];drawAl();drawFdisp()}
+ else if(m.type=="alert"){al.push(m);drawAl();beep();navigator.vibrate&&navigator.vibrate([300,100,300])}
+ else if(m.type=="alert_updated"){const item=al.find(a=>a.id==m.id);if(item){item.repeat_count=m.repeat_count;item.ts=m.ts;drawAl()}}
+ else if(m.type=="resolved"){al=al.filter(a=>a.id!=m.id);drawAl()}
+ else if(m.type=="failed_dispatches"){fdisp=m.items||[];drawFdisp()}
+ else if(m.type=="sighting"){fd.unshift(m);fd=fd.slice(0,10);drawFd()}
+ else if(m.type=="faces"){$("#fc").textContent=m.n+" وجه"+(m.names.length?" · "+m.names.join("، "):"")}
+ else if(m.type=="dispatched"){toast(m.ok?"تم تأكيد وصول التوجيه إلى الدوريات":"تعذّر تأكيد التوجيه للدوريات — محفوظ في «توجيهات لم تصل»")}
+ else if(m.type=="people"){if(!$("#t-persons").hidden)load("persons")}
+ else if(m.type=="enroll"){toast(m.n<0?"انتهت المهلة: لم يظهر وجه":m.n>=5?"تم تسجيل الوجه بنجاح":"جارٍ التسجيل "+m.n+"/5 — حرّك رأسك قليلاً")}};
+$("#vf").onclick=async()=>{const r=await(await fetch(qSep("/api/verify"))).json();const bad=r.result.startsWith("TAMPER");$("#vr").textContent=bad?"تم اكتشاف تلاعب: "+r.result:"السلسلة والأدلة سليمة — "+r.result;$("#vr").style.color=bad?"var(--er)":"var(--ok)"};
+$("#nav").onclick=e=>{const b=e.target.closest("button[data-t]");if(!b)return;const t=b.dataset.t;document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("on",x.dataset.t==t));
+ ["ops","vehicles","persons","insights","links","quarantine"].forEach(x=>$("#t-"+x).hidden=x!=t);
+ if(t=="insights")loadIns();else if(t=="links"){loadLinks();loadPersistentLinks()}else if(t=="quarantine")loadQuarantine();else if(t!="ops"){if(!$("#t-"+t).innerHTML)buildReg(t);else load(t)}};
+
+/* ---------- learning, trends & path tracking ---------- */
+const fmt=ts=>new Date(ts*1000).toLocaleString("ar",{dateStyle:"short",timeStyle:"short"});
+function chart(f){const W=720,H=220,p=20,bw=(W-2*p)/f.length,mx=Math.max(1,...f.map(x=>x.hi)),y=v=>H-26-(v/mx)*(H-50);
+ return `<svg viewBox="0 0 ${W} ${H}" style="width:100%">`+f.map((x,i)=>{const X=p+i*bw;
+  return `<rect x="${X+3}" y="${y(x.mean)}" width="${bw-6}" height="${H-26-y(x.mean)}" fill="var(--ac)" opacity=".85" rx="3"/><line x1="${X+bw/2}" x2="${X+bw/2}" y1="${y(x.hi)}" y2="${y(x.lo)}" stroke="var(--wn)" stroke-width="2"/>${i%3==0?`<text x="${X+bw/2}" y="${H-8}" fill="var(--mu)" font-size="11" text-anchor="middle">${x.label}</text>`:""}`}).join("")+`</svg>`}
+async function loadIns(){const r=await(await fetch(qSep("/api/insights"))).json(),m=r.model;
+ $("#ins-st").innerHTML=m.ready?`<span class="chip ok">النموذج جاهز (${esc(m.type||m.model_type||"")})</span> تدرّب على <b>${m.n}</b> رصد (${m.live} حقيقي · ${m.demo} تجريبي) · التوقيت ${esc(m.timezone||"")} · آخر تدريب ${fmt(m.trained)}`:`<span class="chip wn">غير مدرَّب (${esc(m.type||"—")})</span> يلزم ${m.min_required||50} رصداً على الأقل (المتوفر حالياً: ${m.n||0}). اضغط «توليد تاريخ تجريبي» أو انتظر الرصد الحي.`;
+ const f=r.forecast;$("#ins-fc").innerHTML=f?chart(f.hours):'<p class="mu">لا توجد بيانات كافية للتوقّع.</p>';
+ $("#ins-pk").innerHTML=f?`ساعات الذروة المتوقعة: ${f.peaks.map(x=>`<span class="chip wn">${x}</span>`).join(" ")} · الأعمدة = المتوسط المتوقع، والخط البرتقالي = ${esc(f.band_description_ar||"نطاق التشتت التجريبي (المتوسط ± 1.28×الانحراف المعياري)")} · مستوى الحركة الحالي ×${f.level}`:"";
+ const cor=r.corridors||[],pts=r.paths||[];
+ $("#ins-cor").innerHTML=`<table><thead><tr><th>المسار (الاتجاه)</th><th>عدد المركبات</th><th>متوسط الانتقال</th><th>حالة المعايرة</th></tr></thead><tbody>${cor.map(c=>`<tr><td><b>${esc(c.route)}</b></td><td>${c.count}</td><td>${c.avg_min} د</td><td>${c.calibrated?'<span class="chip ok">معاير من المستخدم</span>':'<span class="chip wn">افتراضي تجريبي غير معاير</span>'}</td></tr>`).join("")||'<tr><td colspan="4" class="mu">لا توجد انتقالات مسجّلة بين الكاميرات بعد.</td></tr>'}</tbody></table>`;
+ $("#ins-pt").innerHTML=`<table><thead><tr><th>اللوحة</th><th>المسار المرصود</th><th>مرات الرصد</th><th>الحالة</th></tr></thead><tbody>${pts.map(p=>`<tr><td>${plate(p.plate)}</td><td><b>${esc(p.route)}</b></td><td>${p.sightings}</td><td>${p.conflict?'<span class="chip er">اشتباه تعارض</span>':'<span class="chip ok">طبيعي</span>'}</td></tr>`).join("")||'<tr><td colspan="4" class="mu">لا توجد مسارات متعدّدة الكاميرات بعد.</td></tr>'}</tbody></table>`;
+ $("#ins-an").innerHTML=`<table><thead><tr><th>الوقت</th><th>اللوحة</th><th>الكاميرا</th><th>النوع</th><th>سبب الاشتباه</th><th>المصدر</th></tr></thead><tbody>${r.anomalies.map(a=>`<tr><td>${fmt(a.ts)}</td><td>${plate(a.plate)}</td><td>${esc(a.cam)}</td><td>${esc(VT[a.vclass]||a.vclass)}</td><td style="white-space:normal">${esc(a.why)}</td><td>${a.src=="demo"?'<span class="chip mu">تجريبي</span>':'<span class="chip ok">حي</span>'}</td></tr>`).join("")||'<tr><td colspan="6" class="mu">لا توجد حالات.</td></tr>'}</tbody></table>`}
+function renderSingleTraj(t,lims){
+ return `<div class="c" style="background:var(--pan2);margin-bottom:8px"><div class="bar"><b>مسار اللوحة ${plate(t.plate)} (${t.total} نقطة رصد):</b> <span class="chip ok" style="direction:ltr">${esc(t.route)}</span> ${t.calibrated?'<span class="chip ok">كاميرات معايرة</span>':'<span class="chip wn">قيم افتراضية تجريبية غير معايرة</span>'} ${t.missing_hops&&t.missing_hops.length?`<span class="chip wn">نقطة وسيطة غير مرصودة: ${esc(t.missing_hops.join("، "))}</span>`:""} ${t.clock_skew_detected?'<span class="chip wn">تنبيه: رُصد اختلاف في ترتيب التوقيت</span>':""} ${t.conflicts&&t.conflicts.length?`<span class="chip er">${esc(t.conflicts[0].why||t.conflicts[0])}</span>`:""}</div>
+ ${lims?`<p class="mu" style="margin:4px 0 8px">${esc(lims)}</p>`:""}
+ <div class="tw"><table><thead><tr><th>#</th><th>الوقت</th><th>الكاميرا</th><th>الاتجاه / الانتقال</th><th>الفاصل الزمني</th><th>النوع</th><th>الثقة</th><th>الحالة</th></tr></thead><tbody>${
+  (t.steps||[]).map(s=>`<tr><td>#${s.id||"—"}</td><td>${fmt(s.ts)}</td><td><b>${esc(s.cam)}</b></td><td>${esc(s.direction)}${s.missing_via?` <span class="chip wn">عبر ${esc(s.missing_via)}؟</span>`:""}</td><td>${s.dt_min!=null?s.dt_min+" د ("+s.dt_sec+" ث)":"أول رصد"}</td><td>${esc(VT[s.vclass]||s.vclass)}</td><td>${Math.round((s.conf||0)*100)}%</td><td>${s.conflict?'<span class="chip er">اشتباه تعارض</span>':'<span class="chip ok">سليم</span>'}</td></tr>`).join("")
+ }</tbody></table></div></div>`}
+async function tracePlate(p){
+ const q=(p||$("#path-q")?.value||"").trim();if(!q)return;
+ if($("#path-q"))$("#path-q").value=q;
+ const r=await(await fetch(qSep(`/api/path?plate=${encodeURIComponent(q)}`))).json();
+ if(!r.ok){$("#path-res").innerHTML=`<span class="chip er">${esc(r.error)}</span>`;return}
+ if(!r.found){$("#path-res").innerHTML=`<p class="mu">لا توجد نقاط رصد مسجّلة للوحة <b>${esc(r.plate||q)}</b>.</p>`;return}
+ if(r.ambiguous_query&&r.candidate_paths){
+  const cands=r.candidates||Object.keys(r.candidate_paths);
+  $("#path-res").innerHTML=`<div class="notice">${esc(r.limitations)}</div>`+cands.map(k=>renderSingleTraj(r.candidate_paths[k])).join("");
+  return;
+ }
+ $("#path-res").innerHTML=renderSingleTraj(r,r.limitations)}
+async function insAct(a){$("#ins-st").textContent="جارٍ التنفيذ...";const r=await post("/api/insights/"+a,{});if(!r.ok&&r.error)toast(r.error);await loadIns()}
+drawAl();drawFdisp();
+const HI=["VEHICLE: WANTED","VEHICLE: STOLEN","WANTED PERSON VEHICLE","ROUTE ANOMALY (impossible transit)"],MD=["VEHICLE: EXPIRED","VEHICLE: WATCH","TRUCK IN RESTRICTED HOURS","ANOMALY (learned pattern)","POSSIBLE MATCH (visual check)"];
+function sev(m){return HI.includes(m)||m.startsWith("FACE")?"hi":MD.includes(m)?"mid":""}
+function plate(p){return `<span class="plate" title="اضغط لتتبع مسار اللوحة" data-p="${esc(p)}">${esc(p)}</span>`}
+async function loadStats(){try{const s=await(await fetch(qSep("/api/stats"))).json();
+ $("#hcam").textContent=" · "+(CUR_CAM||s.cam)+" · "+s.fps+" fps";
+ const R=(n,l,h)=>`<div class="${h?"hot":""}"><b>${n}</b><span>${l}</span></div>`;
+ $("#rb").innerHTML=R(s.det24,"رصد خلال 24 ساعة")+R(s.trucks24,"شاحنات")+R(s.pending,"تنبيهات بانتظار القرار",s.pending>0)+R(s.failed_dispatches||0,"توجيهات لم تصل",(s.failed_dispatches||0)>0)+R(s.alerts,"تنبيهات اليوم")+R(s.confirmed,"مؤكّدة")+R(s.dismissed,"تحقق خاطئ")+R(s.vehicles,"مركبات مسجّلة")+R(s.persons,"أشخاص مسجّلون");
+ const cams=s.cameras||{},camNames=Object.keys(cams);
+ if(camNames.length>1){
+  $("#cam-sw").innerHTML=camNames.map(cn=>`<button data-cam="${esc(cn)}" class="${(CUR_CAM||camNames[0])==cn?'ok':''}">${esc(cn)} (${cams[cn].status})</button>`).join("");
+ }else{$("#cam-sw").innerHTML=""}
+ const C=(cls,dotOn,t)=>`<span class="chip ${cls}"><span class="dot ${dotOn?"on":""}" style="margin:0"></span>${t}</span>`;
+ const camChips=camNames.length?camNames.map(cn=>{const st=cams[cn].status;return C(st=="online"?"ok":st=="reconnecting"?"wn":"er",st=="online",`${esc(cn)}: ${st=="online"?"متصل":st=="reconnecting"?"يعيد الاتصال...":"منقطع"}`)}).join("")
+  :C(s.fps>0?"ok":"mu",s.fps>0,"الكاميرا "+(s.fps>0?"تعمل":"متوقفة"));
+ const tgChip=!s.telegram?C("mu",false,"تيليجرام غير مضبوط"):s.telegram_connected?C("ok",true,"تيليجرام متصل"):C("er",false,"تيليجرام غير متصل");
+ $("#chips").innerHTML=camChips+C(s.learning?"ok":"mu",s.learning,"نموذج التعلّم "+(s.learning?"جاهز":"غير مدرَّب"))+tgChip+`<span class="chip">سلسلة التدقيق: ${s.chain} سجلاً</span>`}catch(e){}}
+loadStats();setInterval(loadStats,4000);
+</script>
+</body>
+</html>
