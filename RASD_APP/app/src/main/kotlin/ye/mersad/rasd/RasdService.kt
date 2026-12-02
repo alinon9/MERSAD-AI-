@@ -7,8 +7,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.graphics.Bitmap
-import android.graphics.Matrix
+import android.graphics.ImageFormat
+import android.graphics.Rect
+import android.graphics.YuvImage
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
@@ -18,6 +19,7 @@ import android.view.Surface
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -114,8 +116,8 @@ class RasdService : LifecycleService() {
                 val (w, h) = prefs.size
                 val an = ImageAnalysis.Builder()
                     .setResolutionSelector(ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
                         .setResolutionStrategy(ResolutionStrategy(Size(w, h), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build())
-                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
                 an.setAnalyzer(exec) { img -> onFrame(img) }
@@ -135,17 +137,16 @@ class RasdService : LifecycleService() {
     private fun onFrame(img: ImageProxy) {
         try {
             val now = System.currentTimeMillis()
-            if (now - lastFrameAt < 1000L / prefs.fps) return
+            // 0.85 margin: camera timestamps jitter, a strict check would drop every other frame and lower the real fps
+            if (now - lastFrameAt < (850L / prefs.fps)) return
             lastFrameAt = now
-            var bmp = img.toBitmap()
+            var w = img.width; var h = img.height
+            var nv = Yuv.toNv21(img)
             val rot = img.imageInfo.rotationDegrees
-            if (rot != 0) {
-                val m = Matrix().apply { postRotate(rot.toFloat()) }
-                bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
-            }
-            val bos = ByteArrayOutputStream(64 * 1024)
-            bmp.compress(Bitmap.CompressFormat.JPEG, prefs.quality, bos)
-            hub.publish(bos.toByteArray(), bmp.width, bmp.height)
+            if (rot != 0) { nv = ye.mersad.rasd.core.Nv21.rotate(nv, w, h, rot); if (rot == 90 || rot == 270) { val t = w; w = h; h = t } }
+            val bos = ByteArrayOutputStream(96 * 1024)
+            YuvImage(nv, ImageFormat.NV21, w, h, null).compressToJpeg(Rect(0, 0, w, h), prefs.quality, bos)
+            hub.publish(bos.toByteArray(), w, h)
         } catch (e: Exception) { lastError = e.message } finally { img.close() }
     }
 

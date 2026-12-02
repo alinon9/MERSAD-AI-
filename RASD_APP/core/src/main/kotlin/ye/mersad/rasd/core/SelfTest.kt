@@ -33,6 +33,20 @@ fun main(args: Array<String>) {
 private fun check(n: String, ok: Boolean) { println((if (ok) "PASS " else "FAIL ") + n); if (!ok) System.exit(1) }
 
 private fun unit() {
+    // NV21 rotation: 4x2 image, Y = 0..7, chroma pairs (V,U) = (10,11),(12,13)
+    run {
+        val w = 4; val h = 2
+        val src = byteArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13)
+        val r90 = Nv21.rotate(src, w, h, 90)   // new size 2x4: row0 = 4,0 ; row1 = 5,1 ; row2 = 6,2 ; row3 = 7,3
+        check("nv21 rotate 90 luma", r90.take(8) == listOf<Byte>(4, 0, 5, 1, 6, 2, 7, 3))
+        check("nv21 rotate 90 chroma", r90.drop(8) == listOf<Byte>(10, 11, 12, 13))
+        val r270 = Nv21.rotate(src, w, h, 270) // row0 = 3,7 ; row1 = 2,6 ; row2 = 1,5 ; row3 = 0,4
+        check("nv21 rotate 270 luma", r270.take(8) == listOf<Byte>(3, 7, 2, 6, 1, 5, 0, 4))
+        check("nv21 rotate 270 chroma", r270.drop(8) == listOf<Byte>(12, 13, 10, 11))
+        val r180 = Nv21.rotate(src, w, h, 180)
+        check("nv21 rotate 180", r180.take(8) == listOf<Byte>(7, 6, 5, 4, 3, 2, 1, 0) && r180.drop(8) == listOf<Byte>(12, 13, 10, 11))
+        check("nv21 90 then 270 is identity", Nv21.rotate(r90, h, w, 270).contentEquals(src))
+    }
     val hub = FrameHub(); val tok = Token.generate()
     check("token is 24 chars", tok.length == 24)
     val srv = RasdServer(hub, { tok }); val port = srv.start(0)

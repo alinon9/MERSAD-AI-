@@ -69,34 +69,108 @@ class MainActivity : AppCompatActivity() {
     }
     private fun gap(h: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(-1, dp(h)) }
 
+    private lateinit var root: FrameLayout
+    private lateinit var topBar: View
+    private lateinit var idle: View
+    private var alive = false
+    private var lastSeq = -1L
+    private var hideAt = 0L
+
+    private fun glass(r: Int = 14) = bg(Color.parseColor("#B30A1120"), r, Color.parseColor("#33FFFFFF"))
+    private fun lp(w: Int, h: Int, g: Int, m: Int = 0) = FrameLayout.LayoutParams(w, h, g).apply { setMargins(dp(m), dp(m), dp(m), dp(m)) }
+
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         prefs = Prefs(this)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(18), dp(16), dp(24)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
-        // header
-        root.addView(tv("رصد", 30f, TX, true))
-        root.addView(tv("يحوّل جوالك إلى كاميرا شبكة لبرنامج مرصاد", 13f, MU))
-        // preview
-        preview = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK); layoutParams = LinearLayout.LayoutParams(-1, dp(220)) }
-        status = tv("البث متوقف", 13f, MU).apply { setPadding(0, dp(10), 0, 0) }
-        root.addView(card(FrameLayout(this).apply { addView(preview) ; clipToOutline = true; background = bg(Color.BLACK, 10) }, status))
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+        root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        // camera view: fills the whole screen
+        preview = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(Color.BLACK) }
+        root.addView(preview, FrameLayout.LayoutParams(-1, -1))
+        root.setOnClickListener { showControls() }
+        preview.setOnClickListener { showControls() }
+        // idle screen (stream stopped)
+        status = tv("البث متوقف", 13f, MU)
+        idle = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(INK)
+            addView(tv("رصد", 38f, TX, true).apply { gravity = Gravity.CENTER })
+            addView(tv("يحوّل جوالك إلى كاميرا شبكة لبرنامج مرصاد", 13f, MU).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) })
+        }
+        root.addView(idle, FrameLayout.LayoutParams(-1, -1))
+        // top bar: status + address + copy + settings (appears on tap)
+        addr = tv("—", 13f, SIG, true).apply { typeface = Typeface.MONOSPACE; layoutDirection = View.LAYOUT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START }
+        tokenInfo = tv("", 11f, MU)
+        val gear = TextView(this).apply {
+            text = "⚙"; textSize = 22f; setTextColor(TX); gravity = Gravity.CENTER; background = bg(PAN2, 12, LN)
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(10) }
+            setOnClickListener { showSettings() }
+        }
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            addView(status); addView(addr); addView(tokenInfo)
+        }
+        val copyB = TextView(this).apply {
+            text = "نسخ"; textSize = 13f; setTextColor(TX); gravity = Gravity.CENTER; background = bg(PAN2, 12, LN)
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(48)).apply { marginStart = dp(10) }
+            setOnClickListener { copyUrl() }
+        }
+        topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = glass(16); setPadding(dp(14), dp(10), dp(10), dp(10))
+            addView(info); addView(copyB); addView(gear)
+        }
+        root.addView(topBar, lp(-1, -2, Gravity.TOP, 12).apply { topMargin = dp(32) })
+        // bottom bar: start/stop + link
         toggle = btn("تشغيل البث", true) { toggleStream() }
-        root.addView(gap(12)); root.addView(toggle)
-        // address
-        addr = tv("—", 15f, SIG, true).apply { typeface = Typeface.MONOSPACE; layoutDirection = View.LAYOUT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START; setTextIsSelectable(true) }
-        tokenInfo = tv("", 12f, MU)
-        val copy = btn("نسخ رابط البث", false) { copyUrl() }
-        root.addView(card(tv("عنوان البث", 12f, MU), addr, tokenInfo, gap(8), copy))
-        // link
-        root.addView(gap(12)); root.addView(btn("ربط مرصاد", true) { showLinkDialog() })
-        // settings
-        root.addView(card(tv("إعدادات البث", 14f, TX, true), gap(6),
-            labeled("الدقة", spinner(Prefs.RES.map { it.first }, prefs.resIndex) { prefs.resIndex = it; restartIfRunning() }),
-            labeled("الإطارات في الثانية", spinner(Prefs.FPS.map { "$it" }, prefs.fpsIndex) { prefs.fpsIndex = it; restartIfRunning() }),
-            labeled("الكاميرا", spinner(listOf("الخلفية", "الأمامية"), if (prefs.front) 1 else 0) { prefs.front = it == 1; restartIfRunning() }),
-            tv("الإعدادات الافتراضية (1280×720، 12 إطار) مناسبة لقراءة اللوحات في مرصاد. ثبّت الجوال وأبقِه على الشاحن.", 12f, MU).apply { setPadding(0, dp(8), 0, 0) }))
-        setContentView(ScrollView(this).apply { setBackgroundColor(INK); isFillViewport = true; addView(root); layoutDirection = View.LAYOUT_DIRECTION_RTL })
-        ui.post(object : Runnable { override fun run() { refresh(); ui.postDelayed(this, 250) } })
+        val link = btn("ربط مرصاد", false) { showLinkDialog() }
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(dp(10), dp(10), dp(10), dp(10)); background = glass(18)
+            addView(toggle, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+            addView(link, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        root.addView(bottom, lp(-1, -2, Gravity.BOTTOM, 12).apply { bottomMargin = dp(24) })
+        setContentView(root)
+        ui.post(object : Runnable { override fun run() { refresh(); ui.postDelayed(this, 300) } })
+    }
+
+    override fun onStart() { super.onStart(); startPreviewLoop() }
+    override fun onStop() { alive = false; super.onStop() }
+
+    private fun showControls() { topBar.visibility = View.VISIBLE; hideAt = System.currentTimeMillis() + 5000 }
+
+    /** Decodes the newest streamed frame on a worker thread (small size) so the main thread stays free. */
+    private fun startPreviewLoop() {
+        if (alive) return
+        alive = true
+        thread {
+            while (alive) {
+                try {
+                    if (RasdService.running && RasdService.hub.seq != lastSeq) {
+                        val f = RasdService.hub.jpeg; lastSeq = RasdService.hub.seq
+                        if (f != null) {
+                            val o = BitmapFactory.Options().apply { inSampleSize = if (RasdService.hub.width >= 1600) 4 else 2 }
+                            val bmp = BitmapFactory.decodeByteArray(f, 0, f.size, o)
+                            if (bmp != null) runOnUiThread { preview.setImageBitmap(bmp) }
+                        }
+                    }
+                    Thread.sleep(90)
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private fun showSettings() {
+        val lay = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(16), dp(20), dp(8)); setBackgroundColor(PAN); layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        lay.addView(labeled("الدقة", spinner(Prefs.RES.map { it.first }, prefs.resIndex) { prefs.resIndex = it; restartIfRunning() }))
+        lay.addView(labeled("الإطارات في الثانية", spinner(Prefs.FPS.map { "$it" }, prefs.fpsIndex) { prefs.fpsIndex = it; restartIfRunning() }))
+        lay.addView(labeled("الكاميرا", spinner(listOf("الخلفية", "الأمامية"), if (prefs.front) 1 else 0) { prefs.front = it == 1; restartIfRunning() }))
+        lay.addView(tv("الأنسب لمرصاد: 1280×720 مع 15 إطار. الدقة الأعلى تبطّئ البث على الجوالات الضعيفة. ثبّت الجوال وأبقِه على الشاحن.", 12f, MU).apply { setPadding(0, dp(10), 0, 0) })
+        AlertDialog.Builder(this).setTitle("إعدادات البث").setView(lay).setPositiveButton("تم", null).show()
     }
 
     private fun labeled(label: String, s: View) = LinearLayout(this).apply {
@@ -107,7 +181,7 @@ class MainActivity : AppCompatActivity() {
     private fun spinner(items: List<String>, sel: Int, onSel: (Int) -> Unit) = Spinner(this).apply {
         adapter = object : ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, items) {
             override fun getView(p: Int, v: View?, g: ViewGroup): View = (super.getView(p, v, g) as TextView).apply { setTextColor(TX) }
-            override fun getDropDownView(p: Int, v: View?, g: ViewGroup): View = (super.getDropDownView(p, v, g) as TextView).apply { setTextColor(Color.BLACK) }
+            override fun getDropDownView(p: Int, v: View?, g: ViewGroup): View = (super.getDropDownView(p, v, g) as TextView).apply { setTextColor(TX); setBackgroundColor(PAN2) }
         }
         setSelection(sel)
         var first = true
@@ -152,8 +226,9 @@ class MainActivity : AppCompatActivity() {
         toggle.background = bg(if (on) RED else SIG, 12)
         toggle.setTextColor(INK)
         val err = RasdService.lastError
+        val live = on && RasdService.hub.jpeg != null
         status.text = when {
-            on && RasdService.hub.jpeg != null -> "البث يعمل · ${RasdService.hub.width}×${RasdService.hub.height}"
+            live -> "البث يعمل · ${RasdService.hub.width}×${RasdService.hub.height}"
             on -> "جارٍ فتح الكاميرا..."
             err != null -> err
             else -> "البث متوقف"
@@ -161,12 +236,13 @@ class MainActivity : AppCompatActivity() {
         status.setTextColor(if (on) GRN else if (err != null) RED else MU)
         val u = streamUrl(false)
         addr.text = if (u == null) "لا يوجد اتصال بالواي فاي" else u
-        tokenInfo.text = if (on) "الرابط محمي برمز سري. استخدم «نسخ رابط البث» أو «ربط مرصاد»." else "شغّل البث ليظهر العنوان الفعلي."
-        if (on && (tick++ % 3 == 0)) RasdService.hub.jpeg?.let { j ->
-            val o = BitmapFactory.Options().apply { inSampleSize = 2 }
-            BitmapFactory.decodeByteArray(j, 0, j.size, o)?.let { preview.setImageBitmap(it) }
-        }
-        if (!on) { tick = 0 }
+        tokenInfo.text = if (on) "الرابط محمي برمز سري. استخدم «نسخ» أو «ربط مرصاد»." else "شغّل البث ليظهر العنوان الفعلي."
+        idle.visibility = if (live) View.GONE else View.VISIBLE
+        // controls: always shown while stopped; while streaming they hide after a few seconds until you tap the screen
+        if (!live) topBar.visibility = View.VISIBLE
+        else if (topBar.visibility == View.VISIBLE && hideAt != 0L && System.currentTimeMillis() > hideAt) topBar.visibility = View.GONE
+        else if (hideAt == 0L) hideAt = System.currentTimeMillis() + 5000
+        if (!on) { lastSeq = -1L; hideAt = 0L }
     }
 
     // ---------- «ربط مرصاد» ----------

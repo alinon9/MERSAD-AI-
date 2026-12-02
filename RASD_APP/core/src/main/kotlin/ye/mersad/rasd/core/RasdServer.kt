@@ -71,6 +71,7 @@ class RasdServer(
 
     private fun handle(sock: Socket) {
         sock.soTimeout = 10_000
+        try { sock.tcpNoDelay = true; sock.sendBufferSize = 512 * 1024 } catch (_: Exception) {}
         try {
             sock.use { s ->
                 val inp = BufferedInputStream(s.getInputStream())
