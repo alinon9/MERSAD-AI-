@@ -277,6 +277,8 @@ YEMEN_GOVERNORATES = frozenset({
     "حجه", "صعده", "ابين", "لحج", "البيضاء", "شبوه", "مارب", "الجوف",
     "عمران", "الضالع", "ريمه", "المحويت", "سقطري", "المهره",
 })
+# Same form the plate reader produces: no spaces, capped at 8 letters (see split_plate_ex).
+_GOVERNORATE_KEYS = frozenset(g.replace(" ", "")[:8] for g in YEMEN_GOVERNORATES)
 
 
 def validate_plate_format(norm):
@@ -300,9 +302,11 @@ def validate_plate_format(norm):
         return False, "latin letters too long"
     if len(letters) == 1:
         return False, "single arabic letter (partial read)"
-    if letters in YEMEN_GOVERNORATES:
+    # Letters are read without spaces and capped at 8 (split_plate_ex), so compare against the
+    # same form: 'أمانة العاصمة' becomes 'امانهالع' and would otherwise never match.
+    if letters in _GOVERNORATE_KEYS:
         return True, ""
-    if any(_letters_close(letters, g) or _edit_distance_1(letters, g) for g in YEMEN_GOVERNORATES):
+    if any(_letters_close(letters, g) or _edit_distance_1(letters, g) for g in _GOVERNORATE_KEYS):
         return True, ""
     return False, "unknown governorate letters"
 

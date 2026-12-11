@@ -2124,6 +2124,9 @@ def preprocess_plate_alt(crop):
     return cv2.cvtColor(th, cv2.COLOR_GRAY2BGR)
 
 
+_OCR_ERROR_WARNED = False
+
+
 def _read_plate_once(reader, proc, min_conf):
     """One OCR pass over a preprocessed crop. Returns (norm_plate, mean_conf) or (None, 0.0).
     Rejects reads whose format fails Yemeni validation (P1) so clearly partial reads never
@@ -2133,7 +2136,11 @@ def _read_plate_once(reader, proc, min_conf):
     try:
         res = reader.readtext(proc)
     except Exception as e:
-        logger.debug("OCR readtext error: %s", e)
+        # Warn once so a broken OCR install is visible in the log instead of silently producing no plates.
+        global _OCR_ERROR_WARNED
+        if not _OCR_ERROR_WARNED:
+            _OCR_ERROR_WARNED = True
+            logger.warning("Plate OCR failed; plates will not be read until this is fixed: %s", e)
         return None, 0.0
     if not res:
         return None, 0.0

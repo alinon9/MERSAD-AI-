@@ -228,6 +228,10 @@ def run_unit_tests():
     p4 = reg_mod.norm_plate("ج د ١٢٣٤")
     check("UNIT", "normalize Eastern & Persian Arabic numerals to ASCII", p1 == "12345" and p2 == "12345", (p1, p2))
     check("UNIT", "distinct lettered plates do NOT merge into same ID", p3 == "اب-1234" and p4 == "جد-1234" and p3 != p4, (p3, p4))
+    # Sana'a city plates (أمانة العاصمة) must pass the governorate check; their letters are read without spaces and capped at 8.
+    cap = reg_mod.norm_plate("أمانة العاصمة 12345")
+    check("UNIT", "Sana'a city plates (أمانة العاصمة) pass Yemeni plate format validation", reg_mod.validate_plate_format(cap)[0] and cap.endswith("-12345"), cap)
+    check("UNIT", "a short partial read of a governorate is still rejected", not reg_mod.validate_plate_format("ع-12345")[0], reg_mod.validate_plate_format("ع-12345"))
 
     # P0-1: Realistic Yemeni OCR lookup with governorate/letters against digits-only registry record
     reg_mod.save_vehicle({"plate": "91234", "status": "wanted", "model": "Hilux"}, "unit")
