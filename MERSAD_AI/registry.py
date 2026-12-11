@@ -236,13 +236,21 @@ PEX = ["مثال (احذف هذا السطر)", "V-001", "متطوع", "عادي
 
 
 def _fix_ocr_numeric_tokens(raw_str):
-    """Normalize OCR lookalike characters (O->0, I/l->1, S->5, B->8, Z->2) ONLY inside tokens that contain digits."""
+    """Normalize OCR lookalike characters (O->0, I/l->1, S->5, B->8, Z->2) ONLY inside tokens that contain digits.
+    P4: when the part of such a token before its first digit already reads as a Latin governorate name
+    (e.g. 'MAR|B20887' for MARIB), that part is kept as letters; only the digits after it are normalized.
+    Otherwise the B of the name became an extra digit ('MAR-820887')."""
     tokens = re.split(r"([\s\-_/]+)", raw_str)
     out = []
     fixed = False
     for tok in tokens:
         if any(ch.isdigit() for ch in tok) and any(ch in "OoIl|SsBZ" for ch in tok):
-            new_tok = tok.translate(OCR_DIGIT_CONFUSIONS)
+            cut = next(i for i, ch in enumerate(tok) if ch.isdigit())
+            head = tok[:cut]
+            if _latin_gov_match("".join(re.findall(r"[A-Z]", head))) is not None:
+                new_tok = head + tok[cut:].translate(OCR_DIGIT_CONFUSIONS)
+            else:
+                new_tok = tok.translate(OCR_DIGIT_CONFUSIONS)
             if new_tok != tok:
                 fixed = True
             out.append(new_tok)
@@ -265,6 +273,28 @@ LATIN_GOVERNORATES = {
 }
 
 
+def _is_subsequence(short, long_):
+    it = iter(long_)
+    return all(ch in it for ch in short)
+
+
+def _latin_gov_match(letters):
+    """P4: the governorate key for a Latin read that OCR damaged, or None. OCR often drops a letter of
+    the name (I, J, B) or turns it into a symbol, so 'TAZ' must still mean TAIZ and 'LAH' LAHJ. A read
+    matches when its letters appear in order inside exactly one governorate name (the closest one) and
+    at most 2 letters of that name are missing; a tie between two names gives no match. Reads shorter
+    than 3 letters never match."""
+    if not letters or not letters.isascii() or len(letters) < 3:
+        return None
+    if letters in LATIN_GOVERNORATES:
+        return letters
+    hits = sorted((len(k) - len(letters), k) for k in LATIN_GOVERNORATES
+                  if 0 < len(k) - len(letters) <= 2 and _is_subsequence(letters, k))
+    if not hits or (len(hits) > 1 and hits[0][0] == hits[1][0]):
+        return None
+    return hits[0][1]
+
+
 def split_plate_ex(s):
     """Extract (core_digits, normalized_letters, ocr_confusion_fixed) from any plate string."""
     raw = str(s or "").translate(DIG).translate(AR_NORM).strip().upper()
@@ -273,8 +303,10 @@ def split_plate_ex(s):
     raw_fixed, ocr_fixed = _fix_ocr_numeric_tokens(raw)
     digits = "".join(re.findall(r"\d", raw_fixed))
     letters_all = "".join(re.findall(r"[A-Z\u0621-\u064A]", raw_fixed))
-    if letters_all.isascii() and letters_all in LATIN_GOVERNORATES:
-        letters_all = LATIN_GOVERNORATES[letters_all]
+    if letters_all.isascii():
+        key = _latin_gov_match(letters_all)
+        if key is not None:
+            letters_all = LATIN_GOVERNORATES[key]
     letters = letters_all[:8]
     return digits, letters, ocr_fixed
 

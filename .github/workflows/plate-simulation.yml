@@ -1,7 +1,7 @@
 name: Plate simulation (synthetic images)
 
 # Runs on the fix branch only. Makes synthetic car plates (no real photos, no real people),
-# runs the plate search and the reader before (794ddc2) and after (89aa51f), and runs the
+# runs the plate search and the reader before (89aa51f) and after (this branch), and runs the
 # existing self-test in the same job. Results go to the step summary and to an artifact.
 
 on:
@@ -18,7 +18,7 @@ permissions:
 env:
   PYTHONUTF8: "1"
   PYTHONIOENCODING: "utf-8"
-  BEFORE_REF: "794ddc2"
+  BEFORE_REF: "89aa51f"
 
 jobs:
   simulate:

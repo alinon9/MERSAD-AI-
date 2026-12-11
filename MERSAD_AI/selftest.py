@@ -241,6 +241,14 @@ def run_unit_tests():
           not reg_mod.validate_plate_format(reg_mod.norm_plate("ABCDE 12345"))[0], reg_mod.norm_plate("ABCDE 12345"))
     check("UNIT", "a Latin-governorate read with 8 digits ('ADEN 40641234') is still rejected by the digit count",
           not reg_mod.validate_plate_format(reg_mod.norm_plate("ADEN 40641234"))[0], reg_mod.norm_plate("ADEN 40641234"))
+    # P4: OCR drops or symbol-izes a letter of the Latin name ('TA|Z' for TAIZ, 'LAH' for LAHJ), and a
+    # B glued to the digits must stay a letter ('MAR|B20887' is MARIB 20887, not MAR-820887).
+    p4_cases = [("TA|Z 27740", "تعز-27740"), ("LAH 18427", "لحج-18427"), ("MAR|B20887", "مارب-20887")]
+    check("UNIT", "damaged Latin governorate reads (TAZ, LAH, MAR|B) map to the governorate and keep the digits",
+          all(reg_mod.norm_plate(raw) == exp for raw, exp in p4_cases),
+          [(raw, reg_mod.norm_plate(raw)) for raw, _ in p4_cases])
+    check("UNIT", "a 2-letter Latin read is not mapped to a governorate ('AB 12345' stays AB)",
+          reg_mod.norm_plate("AB 12345") == "AB-12345", reg_mod.norm_plate("AB 12345"))
 
     # OCR junk glued to the number (a misread 'ADEN' as '|٥[||') must not add digits to the plate:
     # the real read '12345' must come out as '12345', not '151112345' (9 digits, rejected).

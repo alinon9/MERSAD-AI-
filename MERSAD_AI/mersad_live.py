@@ -1940,9 +1940,12 @@ def warp_plate_crop(img, pts):
         h = int(max(np.linalg.norm(bl - tl), np.linalg.norm(br - tr)))
         if w < 16 or h < 8:
             return None
-        dst = np.array([[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]], dtype=np.float32)
+        # P4: keep a margin of the same fraction as _pad_crop around the plate, so the text is not
+        # cut at the border (the margin pixels map to the image just outside the plate corners).
+        m = int(round(h * PLATE_CROP_PAD_FRAC))
+        dst = np.array([[m, m], [m + w - 1, m], [m + w - 1, m + h - 1], [m, m + h - 1]], dtype=np.float32)
         M = cv2.getPerspectiveTransform(ordered, dst)
-        return cv2.warpPerspective(img, M, (w, h))
+        return cv2.warpPerspective(img, M, (w + 2 * m, h + 2 * m))
     except Exception:
         return None
 
