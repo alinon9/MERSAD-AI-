@@ -7,7 +7,7 @@ name: Plate simulation (synthetic images)
 on:
   workflow_dispatch:
   push:
-    branches: [fix/plate-detection-yemen-2026-12-11]
+    branches: [fix/plate-detection-yemen-2026-12-11, fix/plate-detection-yemen-2026-12-11-v2]
     paths:
       - "MERSAD_AI/**"
       - ".github/workflows/plate-simulation.yml"
