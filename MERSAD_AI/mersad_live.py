@@ -111,6 +111,7 @@ import notify as _notify_mod
 from notify import send_alert, start_listener, _redact as redact_url, UncertainDeliveryError
 import registry as R
 import rasd as _rasd
+import test_entries as TE  # TEST-ONLY sample entries (local folder, label تجريبي, no matching or alerts)
 
 
 def _setup_logging(max_bytes=2_000_000, backup_count=3):
@@ -2502,6 +2503,27 @@ def enroll_api(d, ip):
     return {"ok": True, "person_id": p["id"]}
 
 
+def test_entries_list_api(d, ip):
+    """TEST-ONLY: list sample entries (label تجريبي only) with the on-screen notice."""
+    return TE.list_entries(APPDIR)
+
+
+def test_entries_add_api(d, ip):
+    """TEST-ONLY: add a consented sample image to the local test folder. Never matched, never alerts."""
+    res = TE.add_entry(APPDIR, d.get("kind"), d.get("image"), d.get("consent"), ip)
+    if res.get("ok"):
+        log("test sample added (no matching)", f"id={res['id']} kind={d.get('kind')} by {ip}")
+    return res
+
+
+def test_entries_delete_api(d, ip):
+    """TEST-ONLY: delete one sample entry: its image file and its record."""
+    res = TE.delete_entry(APPDIR, str(d.get("id", "")))
+    if res.get("ok"):
+        log("test sample deleted", f"id={d.get('id')} by {ip}")
+    return res
+
+
 def face_plate_links_api(d, ip):
     """List face<->plate links, newest first (P0). Optional filters: person_id, sighting_id, limit (1..500)."""
     try:
@@ -2691,6 +2713,10 @@ def wire():
         "/api/person": R.save_person,
         "/api/person/delete": lambda d, ip: R.delete("persons", d.get("key", ""), ip),
         "/api/enroll": enroll_api,
+        # TEST-ONLY sample entries (تجريبي): local folder only, no matching, no alerts, no upload.
+        "/api/test_entries/list": test_entries_list_api,
+        "/api/test_entries/add": test_entries_add_api,
+        "/api/test_entries/delete": test_entries_delete_api,
         "/api/rasd/start": _rasd_start_api,
         "/api/rasd/cancel": lambda d, ip: RASD.cancel_pairing() if RASD else {"ok": False},
         "/api/rasd/list": _rasd_list_api,

@@ -63,10 +63,11 @@ ul{margin:4px 0;padding-inline-start:18px}
 </style>
 </head>
 <body>
-<div class="app"><aside><div class="logo"><svg width="38" height="38" viewBox="0 0 40 40" fill="none"><path d="M20 3l14 8v18l-14 8L6 29V11z" stroke="#38d0e8" stroke-width="2"/><circle cx="20" cy="20" r="6" stroke="#e7edf8" stroke-width="2"/><circle cx="20" cy="20" r="2" fill="#38d0e8"/><path d="M20 20L30 12" stroke="#38d0e8" stroke-width="2" stroke-linecap="round"/></svg><div>مرصاد AI<small>مركز الرصد والتحليل</small></div></div><nav id="nav"><button data-t="ops" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-6"/></svg>العمليات</button><button data-t="vehicles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16l1.5-5a2 2 0 012-1.5h7a2 2 0 012 1.5L19 16M4 16h16v3H4zM7 19v1.5M17 19v1.5"/></svg>سجل المركبات</button><button data-t="persons"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>سجل الأشخاص</button><button data-t="insights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>التحليل والتعلّم</button><button data-t="links"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1.5 1.5"/><path d="M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7L12.5 19"/></svg>ربط الوجوه باللوحات</button><button data-t="quarantine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M5.5 5.5l13 13"/></svg>المحجورون</button><button data-t="rasd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><circle cx="12" cy="10" r="3"/><path d="M11 18.5h2"/></svg>ربط رصد</button></nav><div class="sfoot">المعرض الوطني الثالث للشباب للاختراع والإبداع 2026<br>جامعة عدن · نموذج أولي</div></aside><div class="col"><header class="top"><div class="chips" id="chips"></div><div><span id="st" class="dot"></span><button id="snd">تفعيل الصوت</button></div></header><div class="ribbon" id="rb"></div><main>
+<div class="app"><aside><div class="logo"><svg width="38" height="38" viewBox="0 0 40 40" fill="none"><path d="M20 3l14 8v18l-14 8L6 29V11z" stroke="#38d0e8" stroke-width="2"/><circle cx="20" cy="20" r="6" stroke="#e7edf8" stroke-width="2"/><circle cx="20" cy="20" r="2" fill="#38d0e8"/><path d="M20 20L30 12" stroke="#38d0e8" stroke-width="2" stroke-linecap="round"/></svg><div>مرصاد AI<small>مركز الرصد والتحليل</small></div></div><nav id="nav"><button data-t="ops" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-6"/></svg>العمليات</button><button data-t="vehicles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16l1.5-5a2 2 0 012-1.5h7a2 2 0 012 1.5L19 16M4 16h16v3H4zM7 19v1.5M17 19v1.5"/></svg>سجل المركبات</button><button data-t="persons"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>سجل الأشخاص</button><button data-t="insights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>التحليل والتعلّم</button><button data-t="links"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1.5 1.5"/><path d="M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7L12.5 19"/></svg>ربط الوجوه باللوحات</button><button data-t="quarantine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M5.5 5.5l13 13"/></svg>المحجورون</button><button data-t="rasd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><circle cx="12" cy="10" r="3"/><path d="M11 18.5h2"/></svg>ربط رصد</button><button data-t="test"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5 9a2 2 0 001.8 3h10.4a2 2 0 001.8-3l-5-9V3"/></svg>عينات تجريبية</button></nav><div class="sfoot">المعرض الوطني الثالث للشباب للاختراع والإبداع 2026<br>جامعة عدن · نموذج أولي</div></aside><div class="col"><header class="top"><div class="chips" id="chips"></div><div><span id="st" class="dot"></span><button id="snd">تفعيل الصوت</button></div></header><div class="ribbon" id="rb"></div><main>
 <div class="notice">بيانات تجريبية فقط. لا تُدخل بيانات أشخاص حقيقيين دون موافقتهم الصريحة وتصريح قانوني. وجوه العابرين غير المطابقة في صور الأدلة تُطمس تلقائياً، والقرار النهائي دائماً للضابط البشري.</div>
 
 <section id="t-ops">
+<div class="notice" id="tx-banner" hidden></div>
 <div class="g">
 <div>
 <div class="c"><div class="bar"><h2>البث المباشر</h2><div id="cam-sw" class="bt" style="margin:0"></div></div><div class="vid"><img id="v" alt="live"><div class="hud"><span class="rec" id="rec-dot"></span><span id="live-lbl">LIVE</span><span id="hcam"></span></div></div></div>
@@ -108,6 +109,16 @@ ul{margin:4px 0;padding-inline-start:18px}
 <div class="c"><div class="bar"><h2>الوجوه المحجورة</h2><button class="ok" onclick="loadQuarantine()">تحديث</button></div>
 <p class="mu">وجوه رُفضت عيّناتها عند التسجيل وحُجرت حتى يراجعها المشغّل. إلغاء الحجر يتيح إعادة تسجيل الوجه للشخص نفسه.</p>
 <div class="tw" id="q-tb"><p class="mu">جارٍ التحميل...</p></div></div>
+</section>
+<section id="t-test" hidden>
+<div class="c"><div class="bar"><h2>عينات تجريبية</h2><button class="ok" onclick="loadTest()">تحديث</button></div>
+<div class="notice" id="tx-notice" hidden></div>
+<p class="mu">للتجربة فقط: تُحفظ الصور على هذا الجهاز في مجلد تجريبي منفصل، ولا تُرفع إلى أي مكان، ولا تُقارن بالكاميرات، ولا تُرسل بها تنبيهات. كل عينة موسومة «تجريبي» فقط.</p>
+<div class="bar"><select id="tx-kind"><option value="face">وجه (لشخص وافق كتابياً)</option><option value="plate">لوحة (لصاحبها موافقة)</option></select>
+<input type="file" id="tx-file" accept="image/jpeg,image/png">
+<label><input type="checkbox" id="tx-consent"> أؤكد أن الموافقة الكتابية من صاحب الصورة موجودة</label>
+<button class="ok" onclick="txAdd()">+ إضافة عينة</button></div>
+<div class="tw" id="tx-list"><p class="mu">جارٍ التحميل...</p></div></div>
 </section>
 <section id="t-rasd" hidden>
 <div class="c"><div class="bar"><h2>ربط رصد (كاميرا الجوال)</h2><button class="ok" onclick="rasdStart()">بدء الاقتران</button></div>
@@ -310,8 +321,29 @@ es.onmessage=e=>{const m=JSON.parse(e.data);
  else if(m.type=="enroll"){toast(m.n<0?"انتهت المهلة: لم يظهر وجه":m.n>=5?"تم تسجيل الوجه بنجاح":"جارٍ التسجيل "+m.n+"/5 — حرّك رأسك قليلاً")}};
 $("#vf").onclick=async()=>{const r=await(await fetch(qSep("/api/verify"))).json();const bad=r.result.startsWith("TAMPER");$("#vr").textContent=bad?"تم اكتشاف تلاعب: "+r.result:"السلسلة والأدلة سليمة — "+r.result;$("#vr").style.color=bad?"var(--er)":"var(--ok)"};
 $("#nav").onclick=e=>{const b=e.target.closest("button[data-t]");if(!b)return;const t=b.dataset.t;document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("on",x.dataset.t==t));
- ["ops","vehicles","persons","insights","links","quarantine","rasd"].forEach(x=>$("#t-"+x).hidden=x!=t);
- if(t=="insights")loadIns();else if(t=="links"){loadLinks();loadPersistentLinks()}else if(t=="quarantine")loadQuarantine();else if(t=="rasd")rasdLoad();else if(t!="ops"){if(!$("#t-"+t).innerHTML)buildReg(t);else load(t)}};
+ ["ops","vehicles","persons","insights","links","quarantine","rasd","test"].forEach(x=>$("#t-"+x).hidden=x!=t);
+ if(t=="insights")loadIns();else if(t=="links"){loadLinks();loadPersistentLinks()}else if(t=="quarantine")loadQuarantine();else if(t=="rasd")rasdLoad();else if(t=="test")loadTest();else if(t!="ops"){if(!$("#t-"+t).innerHTML)buildReg(t);else load(t)}};
+
+/* ---------- TEST-ONLY sample entries (تجريبي): local folder, no matching, no alerts ---------- */
+async function loadTest(){
+ const r=await post("/api/test_entries/list",{}).catch(()=>({}));
+ const L=r.entries||[];
+ ["#tx-banner","#tx-notice"].forEach(s=>{const e=$(s);e.textContent=r.notice||"";e.hidden=!r.notice});
+ $("#tx-list").innerHTML=L.length?`<table><thead><tr><th>الصورة</th><th>النوع</th><th>الوسم</th><th>أُضيفت</th><th></th></tr></thead><tbody>`+L.map(x=>`<tr><td><img src="${x.img}" alt="" style="max-width:140px;max-height:110px"></td><td>${x.kind=="face"?"وجه":"لوحة"}</td><td>${esc(x.label)}</td><td>${new Date(x.added*1000).toLocaleString("ar")}</td><td><button class="er" onclick="txDelete('${esc(x.id)}')">حذف</button></td></tr>`).join("")+`</tbody></table>`:'<p class="mu">لا توجد عينات تجريبية.</p>';
+}
+async function txAdd(){
+ const f=$("#tx-file").files[0];
+ if(!f){toast("اختر صورة أولاً");return}
+ if(!$("#tx-consent").checked){toast("يجب تأكيد الموافقة الكتابية أولاً");return}
+ const b64=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(",")[1]);fr.onerror=()=>rej();fr.readAsDataURL(f)});
+ const r=await post("/api/test_entries/add",{kind:$("#tx-kind").value,image:b64,consent:true});
+ toast(r.ok?"تمت الإضافة":(r.error||"تعذّرت الإضافة"));
+ if(r.ok){$("#tx-file").value="";$("#tx-consent").checked=false}
+ loadTest()}
+async function txDelete(id){
+ if(!confirm("حذف هذه العينة التجريبية وصورتها؟"))return;
+ const r=await post("/api/test_entries/delete",{id});
+ toast(r.ok?"تم الحذف":(r.error||"تعذّر الحذف"));loadTest()}
 
 /* ---------- Rasd: pair a phone camera ---------- */
 let rasdTimer=null;
@@ -382,7 +414,7 @@ async function loadStats(){try{const s=await(await fetch(qSep("/api/stats"))).js
   :C(s.fps>0?"ok":"mu",s.fps>0,"الكاميرا "+(s.fps>0?"تعمل":"متوقفة"));
  const tgChip=!s.telegram?C("mu",false,"تيليجرام غير مضبوط"):s.telegram_connected?C("ok",true,"تيليجرام متصل"):C("er",false,"تيليجرام غير متصل");
  $("#chips").innerHTML=camChips+C(s.learning?"ok":"mu",s.learning,"نموذج التعلّم "+(s.learning?"جاهز":"غير مدرَّب"))+tgChip+`<span class="chip">سلسلة التدقيق: ${s.chain} سجلاً</span>`}catch(e){}}
-loadStats();setInterval(loadStats,4000);
+loadStats();setInterval(loadStats,4000);loadTest();
 </script>
 </body>
 </html>
