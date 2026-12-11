@@ -1,0 +1,15 @@
+{
+  "schema": "mersad.alert.v1",
+  "alert_id": 9001,
+  "time_iso": "2026-01-01T12:00:00+0300",
+  "time_epoch": 1767258000.0,
+  "camera": "cam-test",
+  "alert_type": "VEHICLE: WANTED",
+  "plate": "18894",
+  "plate_confidence": 0.82,
+  "read_confirmed": true,
+  "detail": "SAMPLE ALERT FOR TESTING (not a real detection)",
+  "image_file": "images/alert_9001.jpg",
+  "image_url": "/evidence/sample.jpg",
+  "repeat_count": 1
+}

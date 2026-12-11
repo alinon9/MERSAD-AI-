@@ -238,6 +238,7 @@ class MainActivity : AppCompatActivity() {
             else -> "البث متوقف"
         }
         status.setTextColor(if (on) GRN else if (err != null) RED else MU)
+        if (RasdService.bridgeStatus != "غير مفعّل") status.text = "${status.text} · مرصاد: ${RasdService.bridgeStatus}"
         val u = streamUrl(false)
         addr.text = if (u == null) "لا يوجد اتصال بالواي فاي" else u
         tokenInfo.text = if (on) "الرابط محمي برمز سري. استخدم «نسخ» أو «ربط مرصاد»." else "شغّل البث ليظهر العنوان الفعلي."
@@ -255,11 +256,14 @@ class MainActivity : AppCompatActivity() {
         val st = tv("افتح مرصاد على الكمبيوتر ← «ربط رصد» ← «بدء الاقتران»، ثم أدخل الرمز هنا.", 13f, Color.DKGRAY)
         val addrIn = EditText(this).apply { hint = "عنوان مرصاد، مثال 192.168.1.5:8000"; setText(prefs.mersadAddr); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI; layoutDirection = View.LAYOUT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START }
         val codeIn = EditText(this).apply { hint = "رمز الاقتران (6 أرقام)"; inputType = InputType.TYPE_CLASS_NUMBER; filters = arrayOf(android.text.InputFilter.LengthFilter(6)); textSize = 22f; gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_LTR }
+        val tokIn = EditText(this).apply { hint = "رمز التنبيهات (نفس الرمز في مرصاد)"; setText(prefs.bridgeToken); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; layoutDirection = View.LAYOUT_DIRECTION_LTR }
         val res = tv("", 13f, Color.DKGRAY).apply { setPadding(0, dp(8), 0, 0) }
-        lay.addView(st); lay.addView(addrIn); lay.addView(codeIn); lay.addView(res)
+        lay.addView(st); lay.addView(addrIn); lay.addView(codeIn); lay.addView(tokIn); lay.addView(res)
         val dlg = AlertDialog.Builder(this).setTitle("ربط مرصاد").setView(lay)
             .setPositiveButton("ربط", null).setNegativeButton("إغلاق", null).create()
         dlg.show()
+        // closing the dialog saves the alert token and restarts the Murssad bridge with it
+        dlg.setOnDismissListener { prefs.bridgeToken = tokIn.text.toString(); RasdService.applyBridge(this) }
         val ok = dlg.getButton(AlertDialog.BUTTON_POSITIVE)
         // discovery
         res.text = "جارٍ البحث عن مرصاد على الشبكة..."
@@ -288,7 +292,7 @@ class MainActivity : AppCompatActivity() {
                     when {
                         r == null && res.text == "جارٍ الربط..." -> res.text = "تعذّر تشغيل الكاميرا. تأكد من الإذن ثم أعد المحاولة."
                         r == null -> {}
-                        r.ok -> { prefs.mersadAddr = "${a.first}:${a.second}"; res.setTextColor(Color.parseColor("#0B8F63")); res.text = "تم الربط ✓ ظهرت الكاميرا ${r.cam} في مرصاد" }
+                        r.ok -> { prefs.mersadAddr = "${a.first}:${a.second}"; RasdService.applyBridge(this); res.setTextColor(Color.parseColor("#0B8F63")); res.text = "تم الربط ✓ ظهرت الكاميرا ${r.cam} في مرصاد" }
                         else -> { res.setTextColor(Color.parseColor("#C0283A")); res.text = r.message }
                     }
                 }

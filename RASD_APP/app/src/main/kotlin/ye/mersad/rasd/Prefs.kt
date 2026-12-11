@@ -19,6 +19,10 @@ class Prefs(ctx: Context) {
     val quality get() = QUAL[qIndex.coerceIn(0, QUAL.lastIndex)].second
     var mersadAddr: String get() = sp.getString("mersad", "") ?: ""; set(v) = sp.edit().putString("mersad", v).apply()
     var deviceName: String get() = sp.getString("dname", null) ?: android.os.Build.MODEL.take(20); set(v) = sp.edit().putString("dname", v).apply()
+    /** Token the member sets both here and in Murssad (sent as X-Mersad-Token). Empty = bridge off. */
+    var bridgeToken: String get() = sp.getString("bridge_token", "") ?: ""; set(v) = sp.edit().putString("bridge_token", v.trim()).apply()
+    /** Newest mersad.alert.v1 alert_id already shown on the phone. -1 = not linked yet (starts at the newest alert). */
+    var bridgeSince: Long get() = sp.getLong("bridge_since", -1L); set(v) = sp.edit().putLong("bridge_since", v).apply()
 
     companion object {
         val BPP = listOf(0.08, 0.12, 0.17, 0.25)   // H.264 bits per pixel per frame for each quality step

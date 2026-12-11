@@ -30,6 +30,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import ye.mersad.rasd.core.FrameHub
+import ye.mersad.rasd.core.MersadLink
 import ye.mersad.rasd.core.RasdServer
 import java.io.ByteArrayOutputStream
 import java.net.Inet4Address
@@ -47,6 +48,50 @@ class RasdService : LifecycleService() {
         @Volatile var rtspReady = false
         @Volatile var h264Mode = false
         const val CH = "rasd_stream"
+        const val ALERT_CH = "rasd_alerts"
+        @Volatile var bridge: ye.mersad.rasd.core.MersadBridge? = null
+        @Volatile var bridgeStatus = "غير مفعّل"
+
+        /** Starts (or restarts) the Murssad bridge from the saved Murssad address and bridge token. */
+        fun applyBridge(ctx: Context) {
+            val p = Prefs(ctx)
+            bridge?.stop(); bridge = null
+            val tok = p.bridgeToken
+            val addr = MersadLink.parseAddress(p.mersadAddr)
+            if (tok.isBlank()) { bridgeStatus = "غير مفعّل"; return }
+            if (!running || addr == null) { bridgeStatus = "بانتظار تشغيل البث والربط مع مرصاد"; return }
+            val app = ctx.applicationContext
+            val b = ye.mersad.rasd.core.MersadBridge(
+                hub, addr.first, addr.second, tok, { p.deviceName }, p.bridgeSince,
+                { p.bridgeSince = it },
+                { a -> notifyAlert(app, a) },
+                { s -> bridgeStatus = s },
+            )
+            bridge = b
+            bridgeStatus = "جارٍ الاتصال بمرصاد"
+            b.start()
+        }
+
+        /** Shows a Murssad alert on the phone (plate, camera, time, and a warning when the read is not confirmed). */
+        fun notifyAlert(ctx: Context, a: ye.mersad.rasd.core.BridgeAlert) {
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(ALERT_CH, "تنبيهات مرصاد", NotificationManager.IMPORTANCE_HIGH))
+            val title = if (a.plate != null) "تنبيه: لوحة ${a.plate}" else "تنبيه: ${a.alertType.ifBlank { "جديد" }}"
+            val lines = listOfNotNull(
+                a.camera?.let { "الكاميرا: $it" },
+                a.timeIso?.let { "الوقت: $it" },
+                a.plateConfidence?.let { "الثقة: ${(it * 100).toInt()}%" },
+                if (a.readConfirmed == false) "القراءة غير مؤكدة، راجع الصورة في مرصاد" else null,
+            )
+            val n = NotificationCompat.Builder(ctx, ALERT_CH)
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setContentTitle(title)
+                .setContentText(lines.joinToString(" · "))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
+                .setAutoCancel(true)
+                .build()
+            nm.notify(1000 + (a.id % 100000).toInt(), n)
+        }
 
         fun lanIp(): String? = try {
             NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
@@ -97,6 +142,7 @@ class RasdService : LifecycleService() {
             bindCamera()
             running = true
             lastError = null
+            applyBridge(this)
         } catch (e: Exception) {
             lastError = e.message ?: "تعذّر التشغيل"
             stopSelf()
@@ -188,6 +234,7 @@ class RasdService : LifecycleService() {
 
     override fun onDestroy() {
         running = false
+        bridge?.stop(); bridge = null; bridgeStatus = "متوقف"
         orient?.disable()
         try { provider?.unbindAll() } catch (_: Exception) {}
         server?.stop(); server = null
