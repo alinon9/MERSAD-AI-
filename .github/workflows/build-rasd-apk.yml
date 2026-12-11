@@ -36,7 +36,16 @@ jobs:
           gradle-version: "8.7"
 
       - name: Build debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        # Maven Central sometimes answers "Too Many Requests" to CI runners; retry after a pause.
+        run: |
+          for attempt in 1 2 3; do
+            if gradle :app:assembleDebug --no-daemon --stacktrace; then
+              exit 0
+            fi
+            echo "Build attempt $attempt failed; waiting before trying again."
+            sleep 120
+          done
+          exit 1
 
       - name: Find built APK
         id: find_apk
