@@ -232,6 +232,24 @@ def run_unit_tests():
     cap = reg_mod.norm_plate("أمانة العاصمة 12345")
     check("UNIT", "Sana'a city plates (أمانة العاصمة) pass Yemeni plate format validation", reg_mod.validate_plate_format(cap)[0] and cap.endswith("-12345"), cap)
     check("UNIT", "a short partial read of a governorate is still rejected", not reg_mod.validate_plate_format("ع-12345")[0], reg_mod.validate_plate_format("ع-12345"))
+    # Latin governorate on the plate ('ADEN 12345', as printed on the plate photo) maps to the Arabic
+    # governorate form, so it passes the format check and matches an Arabic registry record.
+    latin_aden = reg_mod.norm_plate("ADEN 12345")
+    check("UNIT", "Latin governorate 'ADEN 12345' maps to 'عدن-12345' and passes format validation",
+          latin_aden == "عدن-12345" and reg_mod.validate_plate_format(latin_aden)[0], latin_aden)
+    check("UNIT", "an unknown 4-5 letter Latin string is still rejected (not a governorate)",
+          not reg_mod.validate_plate_format(reg_mod.norm_plate("ABCDE 12345"))[0], reg_mod.norm_plate("ABCDE 12345"))
+    check("UNIT", "a Latin-governorate read with 8 digits ('ADEN 40641234') is still rejected by the digit count",
+          not reg_mod.validate_plate_format(reg_mod.norm_plate("ADEN 40641234"))[0], reg_mod.norm_plate("ADEN 40641234"))
+
+    # OCR junk glued to the number (a misread 'ADEN' as '|٥[||') must not add digits to the plate:
+    # the real read '12345' must come out as '12345', not '151112345' (9 digits, rejected).
+    class _JunkReader:
+        def readtext(self, img):
+            return [([[0, 0], [1, 0], [1, 1], [0, 1]], "|٥[|| 12345", 0.59)]
+    junk_read = m.read_plate(_JunkReader(), np.full((40, 120, 3), 200, np.uint8))
+    check("UNIT", "OCR symbol junk ('|٥[||') next to the digits does not add digits to the plate read",
+          junk_read[0] == "12345", junk_read)
 
     # P0-1: Realistic Yemeni OCR lookup with governorate/letters against digits-only registry record
     reg_mod.save_vehicle({"plate": "91234", "status": "wanted", "model": "Hilux"}, "unit")

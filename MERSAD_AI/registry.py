@@ -251,6 +251,20 @@ def _fix_ocr_numeric_tokens(raw_str):
     return "".join(out), fixed
 
 
+# Latin governorate names printed on Yemeni plates next to the number (e.g. "ADEN 12345").
+# Mapped to the Arabic governorate form so a Latin read and an Arabic registry record compare
+# equal, and so the 4-letter Latin name is not rejected as an unknown Latin plate.
+# Keys: upper-case Latin letters only (spaces and hyphens dropped).
+LATIN_GOVERNORATES = {
+    "ADEN": "\u0639\u062F\u0646", "SANAA": "\u0635\u0646\u0639\u0627\u0621", "TAIZ": "\u062A\u0639\u0632", "HODEIDAH": "\u0627\u0644\u062D\u062F\u064A\u062F\u0647", "HUDAIDAH": "\u0627\u0644\u062D\u062F\u064A\u062F\u0647",
+    "IBB": "\u0627\u0628", "DHAMAR": "\u0630\u0645\u0627\u0631", "HADRAMOUT": "\u062D\u0636\u0631\u0645\u0648\u062A", "HADRAMAUT": "\u062D\u0636\u0631\u0645\u0648\u062A",
+    "HAJJAH": "\u062D\u062C\u0647", "SAADA": "\u0635\u0639\u062F\u0647", "ABYAN": "\u0627\u0628\u064A\u0646", "LAHJ": "\u0644\u062D\u062C", "MARIB": "\u0645\u0627\u0631\u0628",
+    "SHABWAH": "\u0634\u0628\u0648\u0647", "ALJAWF": "\u0627\u0644\u062C\u0648\u0641", "AMRAN": "\u0639\u0645\u0631\u0627\u0646", "DHALE": "\u0627\u0644\u0636\u0627\u0644\u0639",
+    "RAYMAH": "\u0631\u064A\u0645\u0647", "ALMAHWEET": "\u0627\u0644\u0645\u062D\u0648\u064A\u062A", "SOCOTRA": "\u0633\u0642\u0637\u0631\u064A", "ALBAYDA": "\u0627\u0644\u0628\u064A\u0636\u0627\u0621",
+    "ALMAHRAH": "\u0627\u0644\u0645\u0647\u0631\u0647",
+}
+
+
 def split_plate_ex(s):
     """Extract (core_digits, normalized_letters, ocr_confusion_fixed) from any plate string."""
     raw = str(s or "").translate(DIG).translate(AR_NORM).strip().upper()
@@ -258,7 +272,10 @@ def split_plate_ex(s):
         return "", "", False
     raw_fixed, ocr_fixed = _fix_ocr_numeric_tokens(raw)
     digits = "".join(re.findall(r"\d", raw_fixed))
-    letters = "".join(re.findall(r"[A-Z\u0621-\u064A]", raw_fixed))[:8]
+    letters_all = "".join(re.findall(r"[A-Z\u0621-\u064A]", raw_fixed))
+    if letters_all.isascii() and letters_all in LATIN_GOVERNORATES:
+        letters_all = LATIN_GOVERNORATES[letters_all]
+    letters = letters_all[:8]
     return digits, letters, ocr_fixed
 
 

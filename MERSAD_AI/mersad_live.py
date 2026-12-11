@@ -2127,6 +2127,18 @@ def preprocess_plate_alt(crop):
 _OCR_ERROR_WARNED = False
 
 
+def _keep_plate_tokens(text):
+    """Drop OCR tokens that are mostly symbols. On a real plate the reader turned the Latin name
+    'ADEN' into symbols such as '|٥[||' and joined them to '12345'; the stray digit glyph and the
+    '|' (later read as '1') then became extra plate digits ('151112345'). A token is kept only when
+    at least 60% of its characters are letters or digits."""
+    kept = []
+    for tok in str(text or "").split():
+        if sum(1 for ch in tok if ch.isalnum()) >= 0.6 * len(tok):
+            kept.append(tok)
+    return " ".join(kept)
+
+
 def _read_plate_once(reader, proc, min_conf):
     """One OCR pass over a preprocessed crop. Returns (norm_plate, mean_conf) or (None, 0.0).
     Rejects reads whose format fails Yemeni validation (P1) so clearly partial reads never
@@ -2144,7 +2156,7 @@ def _read_plate_once(reader, proc, min_conf):
         return None, 0.0
     if not res:
         return None, 0.0
-    raw_txt = " ".join(str(r[1]) for r in res if len(r) >= 3 and float(r[2]) >= min_conf * 0.7).strip()
+    raw_txt = _keep_plate_tokens(" ".join(str(r[1]) for r in res if len(r) >= 3 and float(r[2]) >= min_conf * 0.7))
     norm = R.norm_plate(raw_txt)
     digits_only, _ = R.split_plate(norm)
     conf = float(np.mean([float(r[2]) for r in res if len(r) >= 3])) if res else 0.0
