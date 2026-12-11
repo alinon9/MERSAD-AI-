@@ -2007,7 +2007,17 @@ def _quad_iou(a, b):
     return inter / float(union) if union > 0 and inter > 0 else 0.0
 
 
-def find_plate_quads_v2(img, yolo=None):
+PLATE_MIN_W_FRAC = 0.03      # P3: smallest plate width searched, as a share of the camera frame width
+PLATE_MIN_W_LO, PLATE_MIN_W_HI = 16, 70   # px: floor never below 16; 70 was the old fixed floor (now the ceiling)
+
+
+def _plate_min_width(frame_w):
+    """P3: scale-aware minimum plate width in px. The old fixed 70 px floor rejected far plates
+    on ordinary CCTV frames (a plate ~40-60 px wide on 1080p) before OCR ever ran."""
+    return int(min(PLATE_MIN_W_HI, max(PLATE_MIN_W_LO, round(PLATE_MIN_W_FRAC * float(frame_w or 0)))))
+
+
+def find_plate_quads_v2(img, yolo=None, frame_w=None):
     """Robust geometric plate candidate search (P2-B). Same contract as find_plate_quads:
     [(x, y, w, h, pts)], pts = ordered 4-corner polygon or None (YOLO boxes).
 
@@ -2017,7 +2027,9 @@ def find_plate_quads_v2(img, yolo=None):
     - a morphological close pass that bridges broken rectangle edges;
     - plate-likeness scoring (rectangularity + aspect-ratio closeness) instead of pure area ranking;
     - minAreaRect fallback when approxPolyDP does not yield exactly 4 corners;
-    - grid + IoU deduplication across passes, keeping the 3 best-scoring distinct candidates."""
+    - grid + IoU deduplication across passes, keeping the 3 best-scoring distinct candidates.
+    P3: the minimum plate width scales with frame_w (the full camera frame width when given,
+    else the width of img); aspect and score rules are unchanged."""
     if img is None or getattr(img, "size", 0) == 0:
         return []
     H, W = img.shape[:2]
@@ -2029,6 +2041,8 @@ def find_plate_quads_v2(img, yolo=None):
             if x2 > x1 and y2 > y1:
                 out.append((x1, y1, x2 - x1, y2 - y1, None))
         return out
+    min_w = _plate_min_width(frame_w or W)
+    min_h = max(6, int(round(min_w / 7.0)))
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     g1 = cv2.bilateralFilter(gray, 9, 60, 60)
     clahe = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(8, 8)).apply(gray)
@@ -2044,7 +2058,7 @@ def find_plate_quads_v2(img, yolo=None):
         cs, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
         for c in sorted(cs, key=cv2.contourArea, reverse=True)[:40]:
             x, y, w, h = cv2.boundingRect(c)
-            if w < 70 or h < 10 or not (1.8 <= w / float(h) <= 7.0):
+            if w < min_w or h < min_h or not (1.8 <= w / float(h) <= 7.0):
                 continue
             score = _plate_candidate_score(c, w, h)
             if score < 0.25:
@@ -2061,7 +2075,7 @@ def find_plate_quads_v2(img, yolo=None):
                     continue
                 pts = cv2.boxPoints(((rcx, rcy), (rw, rh), _ang))
                 x, y, w, h = cv2.boundingRect(pts.astype(np.int32))
-                if w < 70 or h < 10:
+                if w < min_w or h < min_h:
                     continue
             key = (int(x) // 20, int(y) // 20)
             if key not in cand or cand[key][0] < score:
@@ -2085,6 +2099,30 @@ def find_plates(img, yolo=None):
     """Backwards-compatible wrapper: bounding rects only. Use find_plate_quads() when the
     corner points are needed for perspective correction (P1)."""
     return [(x, y, w, h) for (x, y, w, h, _pts) in find_plate_quads(img, yolo)]
+
+
+def _find_plate_hits(frame, vboxes, yolo=None, trucks_only=False):
+    """P3: plate candidates for one camera frame, in full-frame coordinates: [(x, y, w, h, pts, vclass)].
+    Each vehicle box is searched from 35% down (plates sit low on a vehicle). If vehicles were seen
+    but no candidate came out of any of them, the whole frame is searched once, so a plate that sits
+    outside the vehicle box is still found. Without any vehicle the whole frame is searched, as before.
+    trucks_only mode never falls back, so cars stay ignored there."""
+    H, W = frame.shape[:2]
+    hits = []
+    for (vx, vy, vw, vh, vc) in (vboxes or [(0, 0, W, H, "unknown")]):
+        if trucks_only and vc != "truck":
+            continue
+        oy = vy + int(vh * .35) if vc != "unknown" else 0
+        sub = frame[oy:vy + vh, vx:vx + vw]
+        if sub.size == 0:
+            continue
+        for (x, y, bw, bh, pts) in find_plate_quads(sub, yolo, frame_w=W):
+            pts_full = None if pts is None else pts + np.array([vx, oy], dtype=pts.dtype)
+            hits.append((x + vx, y + oy, bw, bh, pts_full, vc))
+    if not hits and vboxes and not trucks_only:
+        for (x, y, bw, bh, pts) in find_plate_quads(frame, yolo, frame_w=W):
+            hits.append((x, y, bw, bh, pts, "unknown"))
+    return hits
 
 
 def preprocess_plate(crop):
@@ -3327,56 +3365,61 @@ def main():
                     # Interval configurable via --detect-every (default 6; P2-A).
                     if st["n"] % det_every == 0:
                         st["det_runs"] += 1
-                        st["boxes"], st["vboxes"] = [], detect_vehicles(frame, vyolo)
                         now_f = time.time()
-                        for (vx, vy, vw, vh, vc) in (st["vboxes"] or [(0, 0, W, H, "unknown")]):
-                            if trucks_only and vc != "truck":
-                                continue
-                            oy = vy + int(vh * .35) if vc != "unknown" else 0
-                            sub = frame[oy:vy + vh, vx:vx + vw]
-                            if sub.size == 0:
-                                continue
-                            for (x, y, bw, bh, pts) in find_plate_quads(sub, yolo):
-                                x, y = x + vx, y + oy
-                                # P1: perspective-correct the crop when 4 corners exist, else use a
-                                # padded plain crop (padding gives OCR context around tight boxes).
-                                if pts is not None:
-                                    crop = warp_plate_crop(sub, pts)
-                                    if crop is None:
-                                        crop = _pad_crop(frame, x, y, bw, bh)
-                                else:
-                                    crop = _pad_crop(frame, x, y, bw, bh)
+                        # P3: a failed detection run keeps the last vehicle and plate boxes (they stay on
+                        # screen) and is logged as a warning, instead of silently dropping the boxes.
+                        try:
+                            vboxes_now = detect_vehicles(frame, vyolo)
+                            hits_now = _find_plate_hits(frame, vboxes_now, yolo, trucks_only)
+                        except Exception as det_err:
+                            logger.warning("Vehicle/plate detection failed on camera %s; keeping the last boxes: %s",
+                                           cam_name, redact_url(det_err))
+                            vboxes_now, hits_now = st["vboxes"], None
+                        if hits_now is not None:
+                            st["vboxes"], st["boxes"] = vboxes_now, []
+                        for (x, y, bw, bh, pts, vc) in (hits_now or []):
+                            # P1: perspective-correct the crop when 4 corners exist, else use a
+                            # padded plain crop (padding gives OCR context around tight boxes).
+                            crop = warp_plate_crop(frame, pts) if pts is not None else None
+                            if crop is None:
+                                crop = _pad_crop(frame, x, y, bw, bh)
+                            d, c = None, 0.0
+                            try:
                                 d, c = read_plate(reader, crop) if crop is not None else (None, 0.0)
-                                st["boxes"].append((x, y, bw, bh, d))
-                                if not d:
-                                    continue
-                                confirmed = confirm_plate_read(d, c, (x, y, bw, bh), now_f, st["votes"], st["tracks"], st["last_seen"])
-                                if confirmed:
-                                    cm, direction = confirmed[0], confirmed[1]
-                                    win_plate = getattr(confirmed, "plate", d) or d
-                                    l_conf = getattr(confirmed, "letters_confirmed", True)
-                                    st["last_plate"] = win_plate
-                                    msg, v = register(win_plate, cm, cam_name, vc, curfew, direction, raw_text=d,
-                                                      session_id=SESSION_ID, letters_confirmed=l_conf)
-                                    base, detail = vinfo(v)
-                                    if msg == WANTED_PERSON_VEHICLE_MSG:
-                                        detail = " · ".join(x for x in (detail, wanted_person_detail(win_plate)) if x)
-                                    bus.publish({"type": "sighting", "plate": win_plate, "cam": cam_name, "vclass": vc, "direction": direction,
-                                                 "ts": time.strftime("%H:%M:%S"), "conf": round(cm, 2),
-                                                 "model": v["model"] if v else "", "status": v["status"] if v else "",
-                                                 "match_note": v.get("match_note", "") if v else ""})
-                                    if msg:
-                                        if msg.startswith(("ANOMALY", "ROUTE", "POSSIBLE")):
-                                            detail = " · ".join(x for x in (detail, WHY.get(win_plate, "")) if x)
-                                        raise_alert(msg, win_plate, cam_name, frame, detail=detail,
-                                                    extra=f"\nنوع المركبة: {vc}\nالاتجاه/المسار: {direction}"
-                                                    + (f"\nالسيارة: {base}" if base else "")
-                                                    + (f"\nالسبب: {WHY[win_plate]}" if msg.startswith(("ANOMALY", "ROUTE", "POSSIBLE")) and win_plate in WHY else ""),
-                                                    unmatched_faces=unmatched_face_boxes)
-                                    if INS:
-                                        # P1: retrain when 100 sightings arrived since the last train,
-                                        # or only 50 when no model exists yet (cold-start fix).
-                                        INS.maybe_retrain()
+                            except Exception as ocr_err:
+                                logger.warning("Plate read failed on camera %s; box kept without a read: %s",
+                                               cam_name, redact_url(ocr_err))
+                            # The box is kept even when the read is empty or failed (it shows the plate was found).
+                            st["boxes"].append((x, y, bw, bh, d))
+                            if not d:
+                                continue
+                            confirmed = confirm_plate_read(d, c, (x, y, bw, bh), now_f, st["votes"], st["tracks"], st["last_seen"])
+                            if confirmed:
+                                cm, direction = confirmed[0], confirmed[1]
+                                win_plate = getattr(confirmed, "plate", d) or d
+                                l_conf = getattr(confirmed, "letters_confirmed", True)
+                                st["last_plate"] = win_plate
+                                msg, v = register(win_plate, cm, cam_name, vc, curfew, direction, raw_text=d,
+                                                  session_id=SESSION_ID, letters_confirmed=l_conf)
+                                base, detail = vinfo(v)
+                                if msg == WANTED_PERSON_VEHICLE_MSG:
+                                    detail = " · ".join(x for x in (detail, wanted_person_detail(win_plate)) if x)
+                                bus.publish({"type": "sighting", "plate": win_plate, "cam": cam_name, "vclass": vc, "direction": direction,
+                                             "ts": time.strftime("%H:%M:%S"), "conf": round(cm, 2),
+                                             "model": v["model"] if v else "", "status": v["status"] if v else "",
+                                             "match_note": v.get("match_note", "") if v else ""})
+                                if msg:
+                                    if msg.startswith(("ANOMALY", "ROUTE", "POSSIBLE")):
+                                        detail = " · ".join(x for x in (detail, WHY.get(win_plate, "")) if x)
+                                    raise_alert(msg, win_plate, cam_name, frame, detail=detail,
+                                                extra=f"\nنوع المركبة: {vc}\nالاتجاه/المسار: {direction}"
+                                                + (f"\nالسيارة: {base}" if base else "")
+                                                + (f"\nالسبب: {WHY[win_plate]}" if msg.startswith(("ANOMALY", "ROUTE", "POSSIBLE")) and win_plate in WHY else ""),
+                                                unmatched_faces=unmatched_face_boxes)
+                                if INS:
+                                    # P1: retrain when 100 sightings arrived since the last train,
+                                    # or only 50 when no model exists yet (cold-start fix).
+                                    INS.maybe_retrain()
 
                     for (x, y, bw, bh, vc) in st["vboxes"]:
                         cv2.rectangle(view, (x, y), (x + bw, y + bh), (0, 200, 255), 2)

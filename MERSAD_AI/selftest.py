@@ -347,6 +347,11 @@ def run_unit_tests():
     # Video & OCR edge cases + P2-8 classes= filter & benchmark
     check("VIDEO", "empty or None frames handled safely without crash",
           m.detect_vehicles(None, YOLO("x")) == [] and m.find_plates(np.zeros((0, 0, 3), np.uint8)) == [] and m.read_plate(Reader([]), np.zeros((0, 0, 3), np.uint8)) == (None, 0.0))
+    # P3: the plate width floor scales with the camera frame width (16..70 px), so far plates on 1080p are searched.
+    check("P3", "plate minimum width scales with frame width (16 px floor, 70 px ceiling)",
+          m._plate_min_width(1920) == 58 and m._plate_min_width(640) == 19 and m._plate_min_width(320) == 16
+          and m._plate_min_width(0) == 16 and m._plate_min_width(4000) == 70,
+          [m._plate_min_width(w) for w in (320, 640, 1920, 4000)])
     YOLO_CALL_KWARGS.clear()
     m.detect_vehicles(np.zeros((480, 640, 3), np.uint8), YOLO("x"))
     check("P2-8", "detect_vehicles passes classes=[2, 3, 5, 7] filter to YOLO model",
